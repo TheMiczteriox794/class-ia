@@ -231,7 +231,7 @@ export function RubricBuilderCopilot({
     );
   };
 
-  // Invocar al Copiloto IA (Gemini 2.5 Flash)
+  // Invocar al Copiloto IA (Gemini 3.8 Flash)
   const runCopilot = async (
     mode: 'generate' | 'audit' | 'harden_anti_ai'
   ) => {
@@ -260,10 +260,26 @@ export function RubricBuilderCopilot({
         }),
       });
 
-      const result = await response.json();
-      if (!response.ok || !result.success) {
+      const text = await response.text();
+      let result: {
+        success?: boolean;
+        error?: string;
+        data?: RubricCopilotResponse;
+      } | null = null;
+
+      try {
+        result = text ? JSON.parse(text) : null;
+      } catch {
         throw new Error(
-          result.error || 'Error al consultar el Copiloto de Rúbricas.'
+          !response.ok
+            ? `El servidor devolvió un error (${response.status}): ${text.slice(0, 140) || 'Respuesta inválida'}.`
+            : 'La respuesta del Copiloto de Rúbricas no contiene un JSON válido.'
+        );
+      }
+
+      if (!response.ok || !result?.success || !result?.data) {
+        throw new Error(
+          result?.error || 'Error al consultar el Copiloto de Rúbricas.'
         );
       }
 

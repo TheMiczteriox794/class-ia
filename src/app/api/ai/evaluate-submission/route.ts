@@ -30,7 +30,7 @@ export const maxDuration = 60;
  * 2. Extractor unificado de archivos adjuntos (.pdf, .docx, .py, .java, .cpp, .js, .ts, .txt, .md) + texto del editor.
  * 3. Ejecución en paralelo (`Promise.allSettled`):
  *    - Rama 1 (Paso A): Embeddings con `gemini-embedding-001` (768 dims) limitando el texto a los primeros 4,000 caracteres.
- *    - Rama 2 (Pasos B, C y D): Evaluación estructurada con `gemini-3.8-flash` (y fallback a `gemini-3.8-flash-lite` / `gemini-3.5-flash`).
+ *    - Rama 2 (Pasos B, C y D): Evaluación estructurada con `gemini-3.8-flash` (y fallback a `gemini-3.8-flash-lite` / `gemini-3-flash-preview`).
  */
 export async function POST(req: NextRequest) {
   try {

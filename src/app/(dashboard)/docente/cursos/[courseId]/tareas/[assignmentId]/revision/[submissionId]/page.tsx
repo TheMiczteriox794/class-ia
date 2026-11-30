@@ -5,6 +5,7 @@ import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import { ArrowLeft, Loader2 } from 'lucide-react';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
+import { Breadcrumbs } from '@/components/shared/Breadcrumbs';
 import {
   HumanInTheLoopReview,
   EditableCriterionEvaluation,
@@ -35,6 +36,15 @@ export default function DocenteSubmissionReviewPage() {
     telemetry: CognitiveTelemetryData;
     student_name: string;
     student_email: string;
+    attempt_number?: number;
+    allow_resubmission?: boolean;
+    previous_attempts_history?: Array<{
+      attempt_number: number;
+      submitted_at: string | null;
+      content_text: string;
+      final_score?: number | null;
+      teacher_general_feedback?: string | null;
+    }>;
   } | null>(null);
 
   const [evaluationData, setEvaluationData] = useState<{
@@ -68,6 +78,9 @@ export default function DocenteSubmissionReviewPage() {
         `
         id,
         status,
+        attempt_number,
+        allow_resubmission,
+        previous_attempts_history,
         content_text,
         submitted_at,
         file_attachments,
@@ -102,6 +115,11 @@ export default function DocenteSubmissionReviewPage() {
       setSubmissionData({
         id: sub.id,
         status: sub.status,
+        attempt_number: sub.attempt_number || 1,
+        allow_resubmission: Boolean(sub.allow_resubmission),
+        previous_attempts_history: Array.isArray(sub.previous_attempts_history)
+          ? sub.previous_attempts_history
+          : [],
         content_text: sub.content_text || '',
         submitted_at: sub.submitted_at,
         file_attachments: (sub.file_attachments ||
@@ -177,6 +195,18 @@ export default function DocenteSubmissionReviewPage() {
 
   return (
     <div className="space-y-4">
+      <Breadcrumbs
+        items={[
+          { label: 'Portal Docente', href: '/docente' },
+          { label: 'Mis Asignaturas', href: '/docente/cursos' },
+          {
+            label: 'Gestión de Curso',
+            href: `/docente/cursos/${courseId}`,
+          },
+          { label: `Revisión: ${submissionData.student_name}` },
+        ]}
+      />
+
       <Link
         href={`/docente/cursos/${courseId}`}
         className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-indigo-600"

@@ -75,6 +75,8 @@ export async function POST(req: NextRequest) {
         assignment_id,
         student_id,
         status,
+        attempt_number,
+        allow_resubmission,
         content_text,
         file_attachments,
         telemetry,
@@ -148,22 +150,28 @@ export async function POST(req: NextRequest) {
     }
 
     // ========================================================================
-    // 3. GUARDIA DE EJECUCIÓN ÚNICA (Anti-Abuso de Cuota de IA)
+    // 3. GUARDIA DE EJECUCIÓN ÚNICA (Permite Segunda Oportunidad autorizada)
     // ========================================================================
     const existingEvaluation = Array.isArray(submission.ai_evaluations)
       ? submission.ai_evaluations[0]
       : submission.ai_evaluations;
 
+    const isSecondOpportunityFreshDelivery =
+      Number(submission.attempt_number || 1) > 1 &&
+      submission.status === 'entregado';
+
     const alreadyEvaluated =
-      Boolean(existingEvaluation?.id) ||
-      submission.status === 'revision_docente' ||
-      submission.status === 'publicado';
+      !isSecondOpportunityFreshDelivery &&
+      !submission.allow_resubmission &&
+      (Boolean(existingEvaluation?.id) ||
+        submission.status === 'revision_docente' ||
+        submission.status === 'publicado');
 
     if (alreadyEvaluated && !isCourseTeacher) {
       return NextResponse.json(
         {
           error:
-            'GUARDIA_EJECUCION_UNICA: Esta entrega ya fue procesada por el motor de IA. Solo el docente titular puede solicitar una re-evaluación.',
+            'GUARDIA_EJECUCION_UNICA: Esta entrega ya fue procesada por el motor de IA. Solo el docente titular puede solicitar una re-evaluación o habilitar una segunda oportunidad.',
           alreadyEvaluated: true,
         },
         { status: 409 }
@@ -358,9 +366,9 @@ export async function POST(req: NextRequest) {
     }
 
     // ========================================================================
-    // 6. ACOPLAMIENTO DETERMINISTA DE TELEMETRÍA Y PERSISTENCIA
+    // 6. ACOPLAMIENTO DETERMINISTA DE TELEMETRÍA (MASIVO Y PEGADO FRACCIONADO)
     // ========================================================================
-    const totalPastedChars = Array.isArray(telemetry.massive_paste_alerts)
+    const alertsPastedChars = Array.isArray(telemetry.massive_paste_alerts)
       ? telemetry.massive_paste_alerts.reduce(
           (acc: number, item: { char_count?: number }) =>
             acc + (Number(item?.char_count) || 0),
@@ -368,10 +376,25 @@ export async function POST(req: NextRequest) {
         )
       : 0;
 
-    const isTelemetryFlaggedForOralDefense =
+    const totalPastedChars = Math.max(
+      Number(telemetry.total_pasted_chars || 0),
+      alertsPastedChars
+    );
+    const typedRatio =
+      typeof telemetry.typed_ratio === 'number' ? telemetry.typed_ratio : 100;
+
+    const isSingleMassivePasteDelegation =
       Number(telemetry.active_editing_seconds || 0) < 45 &&
       Number(telemetry.paste_events_count || 0) >= 1 &&
       (totalPastedChars > 1000 || fullSubmissionContent.length > 1000);
+
+    const isFractionalPasteEvasion =
+      totalPastedChars >= 600 &&
+      typedRatio < 35 &&
+      Number(telemetry.paste_events_count || 0) >= 2;
+
+    const isTelemetryFlaggedForOralDefense =
+      isSingleMassivePasteDelegation || isFractionalPasteEvasion;
 
     const requiresOralDefense =
       Boolean(aiEvaluation.step_b_integrity_audit.requires_oral_defense) ||

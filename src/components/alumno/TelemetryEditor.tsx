@@ -13,9 +13,21 @@ import {
   Code2,
   Activity,
   CheckCircle2,
+  EyeOff,
+  GitCommitHorizontal,
 } from 'lucide-react';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import type { SubmissionFileAttachment } from '@/lib/files/extractText';
+
+export interface EvolutionSnapshotItem {
+  timestamp: string;
+  stage_label: string;
+  char_count: number;
+  active_seconds: number;
+  pasted_chars: number;
+  typed_ratio: number;
+  excerpt: string;
+}
 
 export interface CognitiveTelemetryData {
   active_editing_seconds: number;
@@ -28,6 +40,13 @@ export interface CognitiveTelemetryData {
   }>;
   focus_loss_count: number;
   snapshots_count: number;
+  // Campos de Telemetría Forense Avanzada (Anti-Evasión de Umbrales)
+  tab_switch_count?: number;
+  outside_window_seconds?: number;
+  total_pasted_chars?: number;
+  total_typed_chars?: number;
+  typed_ratio?: number;
+  evolution_snapshots?: EvolutionSnapshotItem[];
 }
 
 interface TelemetryEditorProps {
@@ -40,6 +59,13 @@ interface TelemetryEditorProps {
     content_text: string;
     file_attachments: SubmissionFileAttachment[];
     telemetry: CognitiveTelemetryData;
+    attempt_number?: number;
+    allow_resubmission?: boolean;
+    previous_attempts_history?: Array<Record<string, unknown>>;
+  } | null;
+  previousEvaluationSummary?: {
+    final_score: number | null;
+    teacher_general_feedback: string | null;
   } | null;
   onSubmissionCompleted?: (submissionId: string) => void;
 }
@@ -57,11 +83,18 @@ const ALLOWED_EXTENSIONS = [
   '.md',
 ];
 
+function computeTypedRatio(typed: number, pasted: number): number {
+  const total = typed + pasted;
+  if (total <= 0) return 100;
+  return Math.max(0, Math.min(100, Math.round((typed / total) * 100)));
+}
+
 export function TelemetryEditor({
   assignmentId,
   studentId,
   isDeadlineExpired,
   initialSubmission,
+  previousEvaluationSummary,
   onSubmissionCompleted,
 }: TelemetryEditorProps) {
   const supabase = createSupabaseBrowserClient();
@@ -72,6 +105,12 @@ export function TelemetryEditor({
   const [status, setStatus] = useState<string>(
     initialSubmission?.status || 'borrador'
   );
+  const [attemptNumber, setAttemptNumber] = useState<number>(
+    initialSubmission?.attempt_number || 1
+  );
+  const [allowResubmission, setAllowResubmission] = useState<boolean>(
+    Boolean(initialSubmission?.allow_resubmission)
+  );
   const [contentText, setContentText] = useState<string>(
     initialSubmission?.content_text || ''
   );
@@ -80,16 +119,24 @@ export function TelemetryEditor({
   );
   const [isCodeMode, setIsCodeMode] = useState(false);
 
-  const [telemetry, setTelemetry] = useState<CognitiveTelemetryData>(
-    initialSubmission?.telemetry || {
-      active_editing_seconds: 0,
-      keystroke_count: 0,
-      paste_events_count: 0,
-      massive_paste_alerts: [],
-      focus_loss_count: 0,
-      snapshots_count: 0,
-    }
-  );
+  const [telemetry, setTelemetry] = useState<CognitiveTelemetryData>(() => {
+    const base = initialSubmission?.telemetry;
+    return {
+      active_editing_seconds: base?.active_editing_seconds || 0,
+      keystroke_count: base?.keystroke_count || 0,
+      paste_events_count: base?.paste_events_count || 0,
+      massive_paste_alerts: base?.massive_paste_alerts || [],
+      focus_loss_count: base?.focus_loss_count || 0,
+      snapshots_count: base?.snapshots_count || 0,
+      tab_switch_count: base?.tab_switch_count || 0,
+      outside_window_seconds: base?.outside_window_seconds || 0,
+      total_pasted_chars: base?.total_pasted_chars || 0,
+      total_typed_chars: base?.total_typed_chars || 0,
+      typed_ratio:
+        typeof base?.typed_ratio === 'number' ? base.typed_ratio : 100,
+      evolution_snapshots: base?.evolution_snapshots || [],
+    };
+  });
 
   const [isUploading, setIsUploading] = useState(false);
   const [isSavingDraft, setIsSavingDraft] = useState(false);
@@ -103,18 +150,54 @@ export function TelemetryEditor({
     text: string;
   } | null>(null);
 
-  // Referencia para saber si el alumno estuvo escribiendo activamente en los últimos 15 segundos
   const lastActivityTimestampRef = useRef<number>(0);
   const isEditorFocusedRef = useRef<boolean>(false);
+  const blurStartTimestampRef = useRef<number | null>(null);
+  const lastSnapshotCharCountRef = useRef<number>(
+    (initialSubmission?.content_text || '').length
+  );
 
   const isLocked =
-    isDeadlineExpired ||
-    status === 'entregado' ||
-    status === 'evaluando_ia' ||
-    status === 'revision_docente' ||
-    status === 'publicado';
+    !allowResubmission &&
+    (isDeadlineExpired ||
+      status === 'entregado' ||
+      status === 'evaluando_ia' ||
+      status === 'revision_docente' ||
+      status === 'publicado');
 
-  // Contador silencioso de tiempo activo de edición (se incrementa cada segundo si hay actividad reciente)
+  // Helper para crear un snapshot de evolución compacto (máximo 15 hitos: Inicio -> Borradores -> Entrega Final)
+  const buildEvolutionSnapshot = useCallback(
+    (
+      text: string,
+      currentTelemetry: CognitiveTelemetryData,
+      stageLabel: string
+    ): EvolutionSnapshotItem[] => {
+      const existing = currentTelemetry.evolution_snapshots || [];
+      const cleanText = text.trim();
+      if (!cleanText) return existing;
+
+      const newSnap: EvolutionSnapshotItem = {
+        timestamp: new Date().toISOString(),
+        stage_label:
+          existing.length === 0 && stageLabel === 'Desarrollo'
+            ? 'Inicio'
+            : stageLabel,
+        char_count: text.length,
+        active_seconds: currentTelemetry.active_editing_seconds,
+        pasted_chars: currentTelemetry.total_pasted_chars || 0,
+        typed_ratio: currentTelemetry.typed_ratio ?? 100,
+        excerpt: cleanText.slice(0, 140),
+      };
+
+      const combined = [...existing, newSnap];
+      if (combined.length <= 15) return combined;
+      // Preservar siempre el primer hito ('Inicio') y los 14 más recientes
+      return [combined[0], ...combined.slice(combined.length - 14)];
+    },
+    []
+  );
+
+  // 1. Contador silencioso de tiempo activo de edición
   useEffect(() => {
     if (isLocked) return;
 
@@ -132,7 +215,39 @@ export function TelemetryEditor({
     return () => clearInterval(timer);
   }, [isLocked]);
 
-  // Guardar borrador en Supabase
+  // 2. Detector de cambios de pestaña (visibilitychange) y tiempo fuera de ventana
+  useEffect(() => {
+    if (isLocked) return;
+
+    const handleVisibilityChange = () => {
+      if (document.hidden) {
+        blurStartTimestampRef.current = Date.now();
+        setTelemetry((prev) => ({
+          ...prev,
+          tab_switch_count: (prev.tab_switch_count || 0) + 1,
+          focus_loss_count: prev.focus_loss_count + 1,
+        }));
+      } else if (blurStartTimestampRef.current) {
+        const elapsedOutsideSec = Math.round(
+          (Date.now() - blurStartTimestampRef.current) / 1000
+        );
+        blurStartTimestampRef.current = null;
+        if (elapsedOutsideSec > 0) {
+          setTelemetry((prev) => ({
+            ...prev,
+            outside_window_seconds:
+              (prev.outside_window_seconds || 0) + elapsedOutsideSec,
+          }));
+        }
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () =>
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+  }, [isLocked]);
+
+  // Guardar borrador + snapshot en Supabase
   const saveDraftToDatabase = useCallback(
     async (
       currentText: string,
@@ -144,9 +259,17 @@ export function TelemetryEditor({
       if (!silent) setIsSavingDraft(true);
 
       try {
+        const nextSnapshots = buildEvolutionSnapshot(
+          currentText,
+          currentTelemetry,
+          'Borrador'
+        );
+        lastSnapshotCharCountRef.current = currentText.length;
+
         const updatedTelemetry: CognitiveTelemetryData = {
           ...currentTelemetry,
           snapshots_count: (currentTelemetry.snapshots_count || 0) + 1,
+          evolution_snapshots: nextSnapshots,
         };
 
         const { data, error } = await supabase
@@ -189,10 +312,17 @@ export function TelemetryEditor({
         if (!silent) setIsSavingDraft(false);
       }
     },
-    [assignmentId, isLocked, studentId, submissionId, supabase]
+    [
+      assignmentId,
+      buildEvolutionSnapshot,
+      isLocked,
+      studentId,
+      submissionId,
+      supabase,
+    ]
   );
 
-  // Auto-guardado cada 30 segundos si hubo cambios
+  // Auto-guardado cada 30 segundos si hubo cambios recientes
   useEffect(() => {
     if (isLocked) return;
     const interval = setInterval(() => {
@@ -203,39 +333,66 @@ export function TelemetryEditor({
     return () => clearInterval(interval);
   }, [attachments, contentText, isLocked, saveDraftToDatabase, telemetry]);
 
-  // Captura de pulsaciones de teclado
-  const handleKeyDown = () => {
+  // Captura de pulsaciones de teclado y caracteres tecleados manualmente
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (isLocked) return;
     lastActivityTimestampRef.current = Date.now();
-    setTelemetry((prev) => ({
-      ...prev,
-      keystroke_count: prev.keystroke_count + 1,
-    }));
+
+    const isPrintableKey =
+      e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey;
+
+    setTelemetry((prev) => {
+      const nextTyped = (prev.total_typed_chars || 0) + (isPrintableKey ? 1 : 0);
+      const nextPasted = prev.total_pasted_chars || 0;
+      return {
+        ...prev,
+        keystroke_count: prev.keystroke_count + 1,
+        total_typed_chars: nextTyped,
+        typed_ratio: computeTypedRatio(nextTyped, nextPasted),
+      };
+    });
   };
 
-  // Detector de Pegado Masivo (> 250 caracteres de golpe) sin bloquear la entrega
+  // Detector Forense de Pegado (Masivo >250 chars y Pegado Fraccionado Acumulado <250 chars)
   const handlePaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
     if (isLocked) return;
     lastActivityTimestampRef.current = Date.now();
     const pastedText = e.clipboardData.getData('text') || '';
     const charCount = pastedText.length;
+    if (charCount === 0) return;
 
     setTelemetry((prev) => {
+      const nextTotalPasted = (prev.total_pasted_chars || 0) + charCount;
+      const currentTyped = prev.total_typed_chars || 0;
+      const nextRatio = computeTypedRatio(currentTyped, nextTotalPasted);
+      const nextPasteCount = prev.paste_events_count + 1;
+
+      const isSingleMassivePaste = charCount > 250;
+      const isFractionalEvasionAlert =
+        !isSingleMassivePaste &&
+        nextPasteCount >= 3 &&
+        nextTotalPasted >= 500 &&
+        nextRatio < 45;
+
       const nextMassiveAlerts =
-        charCount > 250
+        isSingleMassivePaste || isFractionalEvasionAlert
           ? [
               ...prev.massive_paste_alerts,
               {
                 timestamp: new Date().toISOString(),
                 char_count: charCount,
-                snippet_preview: pastedText.slice(0, 140),
+                snippet_preview: isFractionalEvasionAlert
+                  ? `[Pegado fraccionado acumulado: ${nextTotalPasted} chars en ${nextPasteCount} eventos] ${pastedText.slice(0, 100)}`
+                  : pastedText.slice(0, 140),
               },
             ]
           : prev.massive_paste_alerts;
 
       return {
         ...prev,
-        paste_events_count: prev.paste_events_count + 1,
+        paste_events_count: nextPasteCount,
+        total_pasted_chars: nextTotalPasted,
+        typed_ratio: nextRatio,
         massive_paste_alerts: nextMassiveAlerts,
       };
     });
@@ -243,12 +400,40 @@ export function TelemetryEditor({
     if (charCount > 250) {
       setStatusMessage({
         type: 'warning',
-        text: `Aviso de Trazabilidad: Se registró un pegado de bloque extenso (${charCount} caracteres). Tu entrega no se bloqueará, pero te recomendamos documentar tus fuentes o decisiones propias.`,
+        text: `Aviso de Trazabilidad: Se registró un pegado de bloque extenso (${charCount} caracteres). Tu entrega no se bloqueará, pero recuerda sustentar tus decisiones propias para la defensa oral.`,
       });
     }
   };
 
-  // Subida de múltiples archivos (.pdf, .docx, .py, .java, .cpp, .txt) a Supabase Storage
+  // Cambio en el texto + Snapshot automático cada 300 caracteres de variación
+  const handleTextChange = (newText: string) => {
+    lastActivityTimestampRef.current = Date.now();
+    setContentText(newText);
+
+    const charDelta = Math.abs(
+      newText.length - lastSnapshotCharCountRef.current
+    );
+    if (
+      charDelta >= 300 ||
+      ((telemetry.evolution_snapshots?.length || 0) === 0 &&
+        newText.trim().length >= 40)
+    ) {
+      lastSnapshotCharCountRef.current = newText.length;
+      setTelemetry((prev) => ({
+        ...prev,
+        snapshots_count: (prev.snapshots_count || 0) + 1,
+        evolution_snapshots: buildEvolutionSnapshot(
+          newText,
+          prev,
+          (prev.evolution_snapshots?.length || 0) === 0
+            ? 'Inicio'
+            : 'Desarrollo'
+        ),
+      }));
+    }
+  };
+
+  // Subida de archivos a Supabase Storage
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     if (isLocked || !e.target.files || e.target.files.length === 0) return;
 
@@ -324,10 +509,39 @@ export function TelemetryEditor({
     setStatusMessage(null);
     setSubmitProgressStage({
       step: 1,
-      label: '1/3 Guardando entrega y telemetría cognitiva...',
+      label: '1/3 Guardando entrega y línea de tiempo de trazabilidad...',
     });
 
     try {
+      const finalSnapshots = buildEvolutionSnapshot(
+        contentText,
+        telemetry,
+        'Entrega Final'
+      );
+      const finalTelemetry: CognitiveTelemetryData = {
+        ...telemetry,
+        snapshots_count: (telemetry.snapshots_count || 0) + 1,
+        evolution_snapshots: finalSnapshots,
+      };
+
+      const nextAttemptNumber = allowResubmission
+        ? attemptNumber + 1
+        : attemptNumber;
+
+      const nextHistory = allowResubmission
+        ? [
+            ...(initialSubmission?.previous_attempts_history || []),
+            {
+              attempt_number: attemptNumber,
+              submitted_at: new Date().toISOString(),
+              content_text: initialSubmission?.content_text || '',
+              final_score: previousEvaluationSummary?.final_score ?? null,
+              teacher_general_feedback:
+                previousEvaluationSummary?.teacher_general_feedback ?? null,
+            },
+          ]
+        : initialSubmission?.previous_attempts_history || [];
+
       const { data: savedRow, error: submitErr } = await supabase
         .from('submissions')
         .upsert(
@@ -336,9 +550,12 @@ export function TelemetryEditor({
             assignment_id: assignmentId,
             student_id: studentId,
             status: 'entregado',
+            attempt_number: nextAttemptNumber,
+            allow_resubmission: false,
+            previous_attempts_history: nextHistory,
             content_text: contentText,
             file_attachments: attachments,
-            telemetry,
+            telemetry: finalTelemetry,
             submitted_at: new Date().toISOString(),
           },
           { onConflict: 'assignment_id,student_id' }
@@ -349,6 +566,9 @@ export function TelemetryEditor({
       if (submitErr || !savedRow) throw submitErr;
 
       setSubmissionId(savedRow.id);
+      setAttemptNumber(nextAttemptNumber);
+      setAllowResubmission(false);
+      setTelemetry(finalTelemetry);
       setStatus('entregado');
 
       setSubmitProgressStage({
@@ -357,7 +577,6 @@ export function TelemetryEditor({
           '2/3 Analizando trazabilidad, similitud y rúbrica con Gemini en paralelo...',
       });
 
-      // Disparar automáticamente el Pipeline de Evaluación con IA (Pasos A, B, C y D en paralelo)
       const evalResp = await fetch('/api/ai/evaluate-submission', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -399,19 +618,30 @@ export function TelemetryEditor({
 
   const activeMinutes = Math.floor(telemetry.active_editing_seconds / 60);
   const activeRemSeconds = telemetry.active_editing_seconds % 60;
+  const typedRatio = telemetry.typed_ratio ?? 100;
 
   return (
     <div className="space-y-5 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
-      {/* Barra Superior de Telemetría Transparente para el Alumno */}
+      {/* Barra Superior de Telemetría Forense Transparente para el Alumno */}
       <div className="flex flex-col gap-3 border-b border-slate-100 pb-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-2">
           <ShieldCheck className="h-5 w-5 text-indigo-600" />
           <div>
-            <h3 className="text-sm font-bold text-slate-900">
-              Espacio de Trabajo con Trazabilidad Cognitiva
-            </h3>
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="text-sm font-bold text-slate-900">
+                Editor Académico con Trazabilidad Cognitiva (TecNM / ITZ)
+              </h3>
+              <span className="rounded-full bg-indigo-950 px-2.5 py-0.5 text-[10px] font-extrabold text-white">
+                Intento #{allowResubmission ? attemptNumber + 1 : attemptNumber}
+              </span>
+              {allowResubmission && (
+                <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[10px] font-extrabold text-amber-900">
+                  Segunda Oportunidad Habilitada por tu Docente
+                </span>
+              )}
+            </div>
             <p className="text-xs text-slate-500">
-              Tu progreso y tiempo activo se registran para respaldar tu autoría intelectual.
+              Registra evolución por etapas, proporción de escritura propia y tiempo activo para respaldar tu autoría.
             </p>
           </div>
         </div>
@@ -419,17 +649,30 @@ export function TelemetryEditor({
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <span className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-2.5 py-1 font-medium text-slate-700">
             <Activity className="h-3.5 w-3.5 text-indigo-600" />
-            Tiempo activo: {activeMinutes}m {activeRemSeconds}s
+            Activo: {activeMinutes}m {activeRemSeconds}s
           </span>
 
-          <span className="rounded-lg bg-slate-100 px-2.5 py-1 font-medium text-slate-700">
-            Pulsaciones: {telemetry.keystroke_count}
+          <span
+            className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 font-semibold ${
+              typedRatio >= 70
+                ? 'bg-emerald-50 text-emerald-800'
+                : typedRatio >= 40
+                ? 'bg-amber-50 text-amber-800'
+                : 'bg-rose-50 text-rose-800'
+            }`}
+          >
+            Escritura manual: {typedRatio}%
           </span>
 
-          {telemetry.massive_paste_alerts.length > 0 && (
-            <span className="inline-flex items-center gap-1 rounded-lg bg-amber-100 px-2.5 py-1 font-semibold text-amber-800">
-              <AlertTriangle className="h-3.5 w-3.5" />
-              Pegados extensos: {telemetry.massive_paste_alerts.length}
+          <span className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-2.5 py-1 font-medium text-slate-700">
+            <GitCommitHorizontal className="h-3.5 w-3.5 text-indigo-600" />
+            Hitos: {telemetry.evolution_snapshots?.length || 0}
+          </span>
+
+          {(telemetry.tab_switch_count || 0) > 0 && (
+            <span className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-2.5 py-1 font-medium text-slate-600">
+              <EyeOff className="h-3.5 w-3.5 text-slate-500" />
+              Salidas: {telemetry.tab_switch_count}
             </span>
           )}
 
@@ -443,7 +686,7 @@ export function TelemetryEditor({
             }`}
           >
             <Code2 className="h-3.5 w-3.5" />
-            {isCodeMode ? 'Modo Código' : 'Modo Texto'}
+            {isCodeMode ? 'Modo Código' : 'Modo Texto / Markdown'}
           </button>
         </div>
       </div>
@@ -473,7 +716,7 @@ export function TelemetryEditor({
         </div>
       )}
 
-      {/* Mensajes de estado o alertas de pegado masivo */}
+      {/* Mensajes de estado o alertas de pegado */}
       {statusMessage && (
         <div
           className={`flex items-start gap-2.5 rounded-xl border p-3.5 text-xs font-medium ${
@@ -495,11 +738,11 @@ export function TelemetryEditor({
         </div>
       )}
 
-      {/* Editor Integrado con Captura de Telemetría */}
+      {/* Editor Integrado con Captura de Telemetría Forense */}
       <div>
         <div className="flex items-center justify-between">
           <label className="block text-xs font-bold uppercase tracking-wider text-slate-600">
-            Redacción / Código Fuente del Alumno
+            Desarrollo / Código Fuente del Alumno (Soporta Markdown y ```python)
           </label>
           {lastSavedAt && (
             <span className="text-[11px] text-slate-400">
@@ -509,15 +752,29 @@ export function TelemetryEditor({
         </div>
 
         <textarea
-          rows={13}
+          rows={14}
           disabled={isLocked}
           value={contentText}
           onFocus={() => {
             isEditorFocusedRef.current = true;
             lastActivityTimestampRef.current = Date.now();
+            if (blurStartTimestampRef.current) {
+              const outsideSec = Math.round(
+                (Date.now() - blurStartTimestampRef.current) / 1000
+              );
+              blurStartTimestampRef.current = null;
+              if (outsideSec > 0) {
+                setTelemetry((prev) => ({
+                  ...prev,
+                  outside_window_seconds:
+                    (prev.outside_window_seconds || 0) + outsideSec,
+                }));
+              }
+            }
           }}
           onBlur={() => {
             isEditorFocusedRef.current = false;
+            blurStartTimestampRef.current = Date.now();
             setTelemetry((prev) => ({
               ...prev,
               focus_loss_count: prev.focus_loss_count + 1,
@@ -525,14 +782,11 @@ export function TelemetryEditor({
           }}
           onKeyDown={handleKeyDown}
           onPaste={handlePaste}
-          onChange={(e) => {
-            lastActivityTimestampRef.current = Date.now();
-            setContentText(e.target.value);
-          }}
+          onChange={(e) => handleTextChange(e.target.value)}
           placeholder={
             isLocked
               ? 'El editor se encuentra bloqueado porque la entrega fue enviada o la fecha límite expiró.'
-              : 'Desarrolla aquí tu solución, código o ensayo documentando tus decisiones de diseño...'
+              : 'Desarrolla aquí tu práctica, ensayo o código fuente (puedes usar encabezados #, tablas y bloques ```python)...'
           }
           className={`mt-2 w-full rounded-xl border border-slate-200 p-4 text-sm focus:border-indigo-500 focus:outline-none disabled:bg-slate-100 disabled:text-slate-500 ${
             isCodeMode
@@ -606,7 +860,7 @@ export function TelemetryEditor({
         )}
       </div>
 
-      {/* Botones de Acción (Guardar Borrador / Entregar Tarea) */}
+      {/* Botones de Acción */}
       {!isLocked && (
         <div className="flex flex-col gap-3 border-t border-slate-100 pt-4 sm:flex-row sm:items-center sm:justify-end">
           <button

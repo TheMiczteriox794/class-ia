@@ -47,10 +47,8 @@ export async function middleware(request: NextRequest) {
   const isStudentRoute = pathname.startsWith('/alumno');
   const isProfileRoute = pathname.startsWith('/perfil');
   const isProtectedRoute = isTeacherRoute || isStudentRoute || isProfileRoute;
-  const isAuthOrRootRoute =
-    pathname === '/' ||
-    pathname.startsWith('/login') ||
-    pathname.startsWith('/registro');
+  const isAuthPage =
+    pathname.startsWith('/login') || pathname.startsWith('/registro');
 
   // 1. Si no hay sesión activa y visita una ruta protegida -> /login
   if (!user && isProtectedRoute) {
@@ -60,15 +58,8 @@ export async function middleware(request: NextRequest) {
     return NextResponse.redirect(loginUrl);
   }
 
-  // 2. Si no hay sesión y visita la raíz '/' -> /login
-  if (!user && pathname === '/') {
-    const loginUrl = request.nextUrl.clone();
-    loginUrl.pathname = '/login';
-    return NextResponse.redirect(loginUrl);
-  }
-
-  // 3. Si hay sesión activa, resolver el rol desde profiles o user_metadata
-  if (user && (isAuthOrRootRoute || isProtectedRoute)) {
+  // 2. Si hay sesión activa, resolver el rol desde profiles o user_metadata
+  if (user && (isAuthPage || isProtectedRoute)) {
     let role: 'docente' | 'alumno' =
       user.user_metadata?.role === 'docente' ? 'docente' : 'alumno';
 
@@ -84,8 +75,8 @@ export async function middleware(request: NextRequest) {
 
     const targetDashboard = role === 'docente' ? '/docente' : '/alumno';
 
-    // Redirigir desde '/', '/login' o '/registro' al dashboard principal según el rol
-    if (isAuthOrRootRoute) {
+    // Redirigir desde '/login' o '/registro' al dashboard principal según el rol
+    if (isAuthPage) {
       const dashUrl = request.nextUrl.clone();
       dashUrl.pathname = targetDashboard;
       return NextResponse.redirect(dashUrl);

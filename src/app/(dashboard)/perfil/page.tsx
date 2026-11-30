@@ -10,8 +10,21 @@ import {
   Loader2,
   CheckCircle2,
   AlertTriangle,
+  Hash,
+  Layers,
 } from 'lucide-react';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
+
+const TECNM_DEPARTMENTS = [
+  'Sistemas y Computación',
+  'Ingeniería Industrial',
+  'Eléctrica y Electrónica',
+  'Ciencias Económico-Administrativas',
+  'Ciencias Básicas',
+  'Química y Bioquímica',
+  'Metal-Mecánica',
+  'Ciencias de la Tierra',
+];
 
 export default function PerfilPage() {
   const supabase = createSupabaseBrowserClient();
@@ -22,7 +35,13 @@ export default function PerfilPage() {
   const [email, setEmail] = useState<string>('');
   const [role, setRole] = useState<'docente' | 'alumno'>('alumno');
   const [fullName, setFullName] = useState<string>('');
-  const [institution, setInstitution] = useState<string>('');
+  const [studentId, setStudentId] = useState<string>('');
+  const [department, setDepartment] = useState<string>(
+    'Sistemas y Computación'
+  );
+  const [institution, setInstitution] = useState<string>(
+    'Tecnológico Nacional de México / ITZ'
+  );
   const [createdAt, setCreatedAt] = useState<string>('');
   const [feedback, setFeedback] = useState<{
     type: 'success' | 'error';
@@ -45,18 +64,35 @@ export default function PerfilPage() {
 
     const { data: profile, error } = await supabase
       .from('profiles')
-      .select('id, email, full_name, role, institution, created_at')
+      .select(
+        'id, email, full_name, role, institution, student_id, department, created_at'
+      )
       .eq('id', user.id)
       .maybeSingle();
 
     if (!error && profile) {
       setFullName(profile.full_name || '');
-      setInstitution(profile.institution || 'Universidad');
+      setInstitution(
+        profile.institution || 'Tecnológico Nacional de México / ITZ'
+      );
+      setStudentId(profile.student_id || user.user_metadata?.student_id || '');
+      setDepartment(
+        profile.department ||
+          user.user_metadata?.department ||
+          'Sistemas y Computación'
+      );
       setRole(profile.role);
       setCreatedAt(profile.created_at);
     } else {
       setFullName(user.user_metadata?.full_name || '');
-      setInstitution(user.user_metadata?.institution || 'Universidad');
+      setInstitution(
+        user.user_metadata?.institution ||
+          'Tecnológico Nacional de México / ITZ'
+      );
+      setStudentId(user.user_metadata?.student_id || '');
+      setDepartment(
+        user.user_metadata?.department || 'Sistemas y Computación'
+      );
       setRole(user.user_metadata?.role === 'docente' ? 'docente' : 'alumno');
     }
 
@@ -75,11 +111,18 @@ export default function PerfilPage() {
     setFeedback(null);
 
     try {
+      const cleanStudentId = studentId.trim().toUpperCase() || null;
+      const cleanDept = department.trim() || 'Sistemas y Computación';
+      const cleanInst =
+        institution.trim() || 'Tecnológico Nacional de México / ITZ';
+
       const { error: profileError } = await supabase
         .from('profiles')
         .update({
           full_name: fullName.trim(),
-          institution: institution.trim() || 'Universidad',
+          student_id: cleanStudentId,
+          department: cleanDept,
+          institution: cleanInst,
           updated_at: new Date().toISOString(),
         })
         .eq('id', userId);
@@ -89,13 +132,15 @@ export default function PerfilPage() {
       await supabase.auth.updateUser({
         data: {
           full_name: fullName.trim(),
-          institution: institution.trim() || 'Universidad',
+          student_id: cleanStudentId,
+          department: cleanDept,
+          institution: cleanInst,
         },
       });
 
       setFeedback({
         type: 'success',
-        text: 'Tu perfil universitario se actualizó correctamente.',
+        text: 'Expediente institucional actualizado correctamente.',
       });
     } catch (err) {
       setFeedback({
@@ -113,15 +158,15 @@ export default function PerfilPage() {
   if (loading) {
     return (
       <div className="mx-auto max-w-2xl space-y-4">
-        <div className="h-24 animate-pulse rounded-2xl bg-slate-200/70" />
-        <div className="h-80 animate-pulse rounded-2xl bg-slate-200/70" />
+        <div className="h-28 animate-pulse rounded-2xl bg-slate-200/70" />
+        <div className="h-96 animate-pulse rounded-2xl bg-slate-200/70" />
       </div>
     );
   }
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">
-      {/* Cabecera */}
+      {/* Cabecera Institucional */}
       <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-3.5">
@@ -129,36 +174,45 @@ export default function PerfilPage() {
               {fullName ? fullName.slice(0, 2) : 'IA'}
             </div>
             <div>
-              <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-bold uppercase text-indigo-700">
-                <ShieldCheck className="h-3.5 w-3.5" />
-                Rol: {role}
-              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-bold uppercase text-indigo-700">
+                  <ShieldCheck className="h-3.5 w-3.5" />
+                  Rol: {role}
+                </span>
+                {studentId && (
+                  <span className="rounded-full bg-slate-100 px-2.5 py-0.5 font-mono text-xs font-extrabold text-slate-800">
+                    No. Control: {studentId}
+                  </span>
+                )}
+              </div>
               <h1 className="mt-1 text-xl font-bold text-slate-900">
-                {fullName || 'Perfil Universitario'}
+                {fullName || 'Perfil Institucional'}
               </h1>
-              <p className="text-xs text-slate-500">{email}</p>
+              <p className="text-xs text-slate-500">
+                {department} • {institution}
+              </p>
             </div>
           </div>
 
           {createdAt && (
             <span className="text-xs text-slate-400">
-              Miembro desde {new Date(createdAt).toLocaleDateString()}
+              Alta: {new Date(createdAt).toLocaleDateString()}
             </span>
           )}
         </div>
       </div>
 
-      {/* Formulario de Edición */}
+      {/* Formulario de Edición de Control Escolar */}
       <form
         onSubmit={handleUpdateProfile}
         className="space-y-5 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"
       >
         <div>
           <h2 className="text-base font-bold text-slate-900">
-            Datos Institucionales
+            Expediente de Control Escolar (Estándar TecNM / ITZ)
           </h2>
           <p className="text-xs text-slate-500">
-            Este nombre e institución aparecerán en tus materias, entregas y reportes de evaluación.
+            Tu Número de Control, Nombre y Departamento Académico se incluyen en las sábanas de calificaciones y actas de revisión.
           </p>
         </div>
 
@@ -179,10 +233,10 @@ export default function PerfilPage() {
           </div>
         )}
 
-        <div className="space-y-4">
-          <div>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div className="sm:col-span-2">
             <label className="block text-xs font-semibold text-slate-700">
-              Correo Electrónico (Vinculado a Supabase Auth)
+              Correo Institucional (Vinculado a Supabase Auth)
             </label>
             <div className="relative mt-1">
               <Mail className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
@@ -195,9 +249,9 @@ export default function PerfilPage() {
             </div>
           </div>
 
-          <div>
+          <div className="sm:col-span-2">
             <label className="block text-xs font-semibold text-slate-700">
-              Nombre Completo *
+              Nombre Completo (Apellido Paterno, Materno y Nombres) *
             </label>
             <div className="relative mt-1">
               <User className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
@@ -207,7 +261,7 @@ export default function PerfilPage() {
                 minLength={3}
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
-                placeholder="Ej. Dra. Elena Martínez"
+                placeholder="Ej. Hernández López Juan Carlos"
                 className="w-full rounded-xl border border-slate-200 py-2.5 pl-10 pr-4 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
               />
             </div>
@@ -215,7 +269,48 @@ export default function PerfilPage() {
 
           <div>
             <label className="block text-xs font-semibold text-slate-700">
-              Universidad / Facultad *
+              {role === 'alumno'
+                ? 'Número de Control (Matrícula) *'
+                : 'Clave Docente / No. de Plaza'}
+            </label>
+            <div className="relative mt-1">
+              <Hash className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <input
+                type="text"
+                required={role === 'alumno'}
+                value={studentId}
+                onChange={(e) => setStudentId(e.target.value.toUpperCase())}
+                placeholder={
+                  role === 'alumno' ? 'Ej. 26090142' : 'Ej. DOC-ITZ-04'
+                }
+                className="w-full rounded-xl border border-slate-200 py-2.5 pl-10 pr-4 font-mono text-sm font-bold text-slate-900 focus:border-indigo-500 focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-700">
+              Departamento Académico *
+            </label>
+            <div className="relative mt-1">
+              <Layers className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <select
+                value={department}
+                onChange={(e) => setDepartment(e.target.value)}
+                className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-10 pr-3 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+              >
+                {TECNM_DEPARTMENTS.map((dept) => (
+                  <option key={dept} value={dept}>
+                    {dept}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="sm:col-span-2">
+            <label className="block text-xs font-semibold text-slate-700">
+              Institución / Campus *
             </label>
             <div className="relative mt-1">
               <Building2 className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
@@ -225,7 +320,7 @@ export default function PerfilPage() {
                 minLength={2}
                 value={institution}
                 onChange={(e) => setInstitution(e.target.value)}
-                placeholder="Ej. Facultad de Ingeniería y Ciencias"
+                placeholder="Tecnológico Nacional de México / Instituto Tecnológico de Zacatepec"
                 className="w-full rounded-xl border border-slate-200 py-2.5 pl-10 pr-4 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
               />
             </div>
@@ -243,7 +338,7 @@ export default function PerfilPage() {
             ) : (
               <Save className="h-4 w-4" />
             )}
-            Guardar Cambios
+            Guardar Expediente Institucional
           </button>
         </div>
       </form>

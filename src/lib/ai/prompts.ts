@@ -88,6 +88,11 @@ export function buildEvaluationUserPrompt(params: {
     active_editing_seconds: number;
     keystroke_count: number;
     paste_events_count: number;
+    tab_switch_count?: number;
+    outside_window_seconds?: number;
+    total_pasted_chars?: number;
+    total_typed_chars?: number;
+    typed_ratio?: number;
     massive_paste_alerts: Array<{
       timestamp: string;
       char_count: number;
@@ -99,14 +104,31 @@ export function buildEvaluationUserPrompt(params: {
     matches_count: number;
   };
 }): string {
-  const totalPastedChars = (params.telemetry.massive_paste_alerts || []).reduce(
+  const alertsPastedChars = (params.telemetry.massive_paste_alerts || []).reduce(
     (sum, a) => sum + (Number(a.char_count) || 0),
     0
   );
-  const blindDelegationDetected =
+  const totalPastedChars = Math.max(
+    Number(params.telemetry.total_pasted_chars || 0),
+    alertsPastedChars
+  );
+  const typedRatio =
+    typeof params.telemetry.typed_ratio === 'number'
+      ? params.telemetry.typed_ratio
+      : 100;
+
+  const isSingleMassivePasteDelegation =
     params.telemetry.active_editing_seconds < 45 &&
     params.telemetry.paste_events_count >= 1 &&
     (totalPastedChars > 1000 || params.submissionText.length > 1000);
+
+  const isFractionalPasteEvasion =
+    totalPastedChars >= 600 &&
+    typedRatio < 35 &&
+    params.telemetry.paste_events_count >= 2;
+
+  const blindDelegationDetected =
+    isSingleMassivePasteDelegation || isFractionalPasteEvasion;
 
   return JSON.stringify(
     {
@@ -129,7 +151,12 @@ export function buildEvaluationUserPrompt(params: {
           ),
           keystroke_count: params.telemetry.keystroke_count,
           paste_events_count: params.telemetry.paste_events_count,
-          total_massive_pasted_characters: totalPastedChars,
+          tab_switch_count: params.telemetry.tab_switch_count || 0,
+          outside_window_seconds: params.telemetry.outside_window_seconds || 0,
+          total_pasted_characters_accumulated: totalPastedChars,
+          total_typed_characters: params.telemetry.total_typed_chars || 0,
+          manual_typed_ratio_percentage: typedRatio,
+          fractional_paste_evasion_detected: isFractionalPasteEvasion,
           blind_delegation_telemetry_detected: blindDelegationDetected,
           mandatory_action_if_blind_delegation: blindDelegationDetected
             ? 'PENALIZAR criterios de proceso/metacognición y establecer requires_oral_defense = true'

@@ -14,6 +14,7 @@ import {
   UserCircle2,
 } from 'lucide-react';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
+import { NotificationBell } from '@/components/shared/NotificationBell';
 
 interface UserProfile {
   id: string;
@@ -260,6 +261,7 @@ export default function DashboardLayout({
         </Link>
 
         <div className="flex items-center gap-2">
+          <NotificationBell />
           <Link
             href="/perfil"
             className="truncate text-xs font-semibold text-slate-700 hover:text-indigo-600"
@@ -278,10 +280,20 @@ export default function DashboardLayout({
       </header>
 
       {/* ====================================================================
-          CONTENIDO PRINCIPAL (Con padding inferior en móvil para Bottom Nav)
+          CONTENIDO PRINCIPAL (Con barra superior de notificaciones en escritorio)
       ==================================================================== */}
       <main className="flex-1 overflow-y-auto px-4 py-5 pb-24 sm:px-6 md:pb-8 lg:px-8">
-        <div className="mx-auto max-w-6xl">{children}</div>
+        <div className="mx-auto max-w-6xl">
+          <div className="mb-4 hidden items-center justify-between border-b border-slate-200/80 pb-3 md:flex print:hidden">
+            <div className="text-xs font-semibold text-slate-500">
+              Tecnológico Nacional de México • Sistema Institucional Class IA
+            </div>
+            <div className="flex items-center gap-3">
+              <NotificationBell />
+            </div>
+          </div>
+          {children}
+        </div>
       </main>
 
       {/* ====================================================================

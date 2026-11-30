@@ -170,3 +170,49 @@ export const AutomatedEvaluationSchema = z.object({
 });
 
 export type AutomatedEvaluationResult = z.infer<typeof AutomatedEvaluationSchema>;
+
+/**
+ * ============================================================================
+ * 3. ESQUEMA ZOD PARA EL GENERADOR DE EVALUACIONES DIAGNÓSTICAS / QUIZZES CON IA
+ * ============================================================================
+ */
+export const GeneratedQuizSchema = z.object({
+  quiz_title: z
+    .string()
+    .describe('Título académico del quiz diagnóstico de la unidad.'),
+  quiz_description: z
+    .string()
+    .describe('Instrucciones breves alineadas a la competencia específica de la unidad.'),
+  questions: z
+    .array(
+      z.object({
+        id: z.string(),
+        question: z
+          .string()
+          .describe('Enunciado claro de la pregunta conceptual o de análisis de código.'),
+        code_snippet: z
+          .string()
+          .optional()
+          .describe('Fragmento opcional de código o pseudocódigo para analizar.'),
+        options: z
+          .array(z.string())
+          .length(4)
+          .describe('Exactamente 4 opciones de respuesta.'),
+        correct_option_index: z
+          .number()
+          .int()
+          .min(0)
+          .max(3)
+          .describe('Índice (0 a 3) de la opción correcta.'),
+        explanation: z
+          .string()
+          .describe('Justificación pedagógica breve de por qué esa opción es la correcta.'),
+      })
+    )
+    .min(3)
+    .max(6)
+    .describe('Conjunto de preguntas diagnósticas de opción múltiple.'),
+});
+
+export type GeneratedQuizResult = z.infer<typeof GeneratedQuizSchema>;
+

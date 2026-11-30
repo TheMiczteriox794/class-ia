@@ -11,6 +11,8 @@ import {
   Mail,
   Lock,
   Building2,
+  Hash,
+  Layers,
   ArrowRight,
   Loader2,
   AlertCircle,
@@ -18,13 +20,28 @@ import {
 } from 'lucide-react';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 
+const TECNM_DEPARTMENTS = [
+  'Sistemas y Computación',
+  'Ingeniería Industrial',
+  'Eléctrica y Electrónica',
+  'Ciencias Económico-Administrativas',
+  'Ciencias Básicas',
+  'Química y Bioquímica',
+  'Metal-Mecánica',
+  'Ciencias de la Tierra',
+];
+
 export default function RegistroPage() {
   const router = useRouter();
   const supabase = createSupabaseBrowserClient();
 
   const [role, setRole] = useState<'alumno' | 'docente'>('alumno');
   const [fullName, setFullName] = useState('');
-  const [institution, setInstitution] = useState('');
+  const [studentId, setStudentId] = useState('');
+  const [department, setDepartment] = useState('Sistemas y Computación');
+  const [institution, setInstitution] = useState(
+    'Tecnológico Nacional de México / ITZ'
+  );
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
@@ -38,8 +55,14 @@ export default function RegistroPage() {
     setSuccessMsg(null);
 
     try {
-      // El trigger on_auth_user_created en PostgreSQL leerá full_name, role e institution
-      // directamente desde options.data (raw_user_meta_data) para poblar public.profiles.
+      if (role === 'alumno' && !studentId.trim()) {
+        throw new Error(
+          'El Número de Control (ej. 26090142) es obligatorio para el registro de alumnos.'
+        );
+      }
+
+      const cleanStudentId = studentId.trim().toUpperCase() || null;
+
       const { data, error } = await supabase.auth.signUp({
         email: email.trim(),
         password,
@@ -47,7 +70,10 @@ export default function RegistroPage() {
           data: {
             full_name: fullName.trim(),
             role,
-            institution: institution.trim() || 'Universidad',
+            student_id: cleanStudentId,
+            department: department.trim() || 'Sistemas y Computación',
+            institution:
+              institution.trim() || 'Tecnológico Nacional de México / ITZ',
           },
         },
       });
@@ -56,17 +82,30 @@ export default function RegistroPage() {
         throw error;
       }
 
-      if (data.session) {
+      if (data.user && data.session) {
+        await supabase
+          .from('profiles')
+          .update({
+            full_name: fullName.trim(),
+            student_id: cleanStudentId,
+            department: department.trim() || 'Sistemas y Computación',
+            institution:
+              institution.trim() || 'Tecnológico Nacional de México / ITZ',
+          })
+          .eq('id', data.user.id);
+
         router.push(role === 'docente' ? '/docente' : '/alumno');
         router.refresh();
       } else {
         setSuccessMsg(
-          '¡Cuenta creada con éxito! Si tu proyecto de Supabase tiene confirmación por correo activa, revisa tu bandeja de entrada o inicia sesión ahora.'
+          '¡Registro institucional exitoso! Revisa tu correo para confirmar tu cuenta o inicia sesión directamente.'
         );
       }
     } catch (err) {
       setErrorMsg(
-        err instanceof Error ? err.message : 'No se pudo completar el registro.'
+        err instanceof Error
+          ? err.message
+          : 'No se pudo completar el registro.'
       );
     } finally {
       setLoading(false);
@@ -75,26 +114,29 @@ export default function RegistroPage() {
 
   return (
     <div className="flex min-h-screen flex-col justify-center bg-gradient-to-br from-slate-950 via-indigo-950 to-slate-900 px-4 py-10 sm:px-6 lg:px-8">
-      <div className="mx-auto w-full max-w-md">
-        {/* Cabecera */}
+      <div className="mx-auto w-full max-w-lg">
+        {/* Cabecera Institucional */}
         <div className="text-center">
           <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-600 text-white shadow-lg shadow-indigo-600/30">
             <BrainCircuit className="h-7 w-7" />
           </div>
-          <h1 className="mt-4 text-2xl font-extrabold tracking-tight text-white">
-            Registro en Class IA
+          <span className="mt-3 inline-block rounded-full bg-indigo-500/20 px-3 py-0.5 text-[11px] font-bold uppercase tracking-wider text-indigo-200">
+            Estándar Académico TecNM / ITZ
+          </span>
+          <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-white">
+            Registro Institucional en Class IA
           </h1>
           <p className="mt-1 text-xs text-indigo-200 sm:text-sm">
-            Selecciona tu perfil universitario para configurar tu espacio de trabajo
+            Configura tu expediente académico para evaluación asistida por IA y trazabilidad cognitiva
           </p>
         </div>
 
         {/* Tarjeta de Registro */}
         <div className="mt-6 rounded-2xl border border-white/10 bg-white p-6 shadow-2xl sm:p-8">
-          {/* Selector Visual de Rol: Soy Alumno vs Soy Docente */}
+          {/* Selector Visual de Rol */}
           <div>
             <label className="block text-xs font-bold uppercase tracking-wider text-slate-600">
-              1. Elige tu Rol en la Plataforma
+              1. Elige tu Perfil Institucional
             </label>
             <div className="mt-2 grid grid-cols-2 gap-3">
               <button
@@ -113,7 +155,7 @@ export default function RegistroPage() {
                 />
                 <span className="text-xs font-extrabold">Soy Alumno</span>
                 <span className="text-[10px] text-slate-500">
-                  Unirme con código y entregar tareas
+                  Con Número de Control oficial
                 </span>
               </button>
 
@@ -133,7 +175,7 @@ export default function RegistroPage() {
                 />
                 <span className="text-xs font-extrabold">Soy Docente</span>
                 <span className="text-[10px] text-slate-500">
-                  Crear materias, rúbricas IA y evaluar
+                  Catedrático / Evaluador Titular
                 </span>
               </button>
             </div>
@@ -154,74 +196,121 @@ export default function RegistroPage() {
           )}
 
           <form onSubmit={handleSignUp} className="mt-5 space-y-4">
-            <div>
-              <label className="block text-xs font-semibold text-slate-700">
-                Nombre Completo *
-              </label>
-              <div className="relative mt-1">
-                <User className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                <input
-                  type="text"
-                  required
-                  minLength={3}
-                  value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
-                  placeholder="Ej. Dra. Elena Martínez / Carlos Ruiz"
-                  className="w-full rounded-xl border border-slate-200 py-2.5 pl-10 pr-4 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
-                />
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-semibold text-slate-700">
+                  Nombre Completo (Apellido Paterno, Materno y Nombres) *
+                </label>
+                <div className="relative mt-1">
+                  <User className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                  <input
+                    type="text"
+                    required
+                    minLength={3}
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    placeholder="Ej. Hernández López Juan Carlos"
+                    className="w-full rounded-xl border border-slate-200 py-2.5 pl-10 pr-4 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+                  />
+                </div>
               </div>
-            </div>
 
-            <div>
-              <label className="block text-xs font-semibold text-slate-700">
-                Universidad / Facultad
-              </label>
-              <div className="relative mt-1">
-                <Building2 className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                <input
-                  type="text"
-                  value={institution}
-                  onChange={(e) => setInstitution(e.target.value)}
-                  placeholder="Ej. Facultad de Ingeniería"
-                  className="w-full rounded-xl border border-slate-200 py-2.5 pl-10 pr-4 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
-                />
+              <div>
+                <label className="block text-xs font-semibold text-slate-700">
+                  {role === 'alumno'
+                    ? 'Número de Control *'
+                    : 'Clave Docente / No. Plaza (Opcional)'}
+                </label>
+                <div className="relative mt-1">
+                  <Hash className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                  <input
+                    type="text"
+                    required={role === 'alumno'}
+                    value={studentId}
+                    onChange={(e) => setStudentId(e.target.value.toUpperCase())}
+                    placeholder={
+                      role === 'alumno' ? 'Ej. 26090142' : 'Ej. DOC-ITZ-04'
+                    }
+                    className="w-full rounded-xl border border-slate-200 py-2.5 pl-10 pr-4 font-mono text-sm font-bold text-slate-900 focus:border-indigo-500 focus:outline-none"
+                  />
+                </div>
               </div>
-            </div>
 
-            <div>
-              <label className="block text-xs font-semibold text-slate-700">
-                Correo Electrónico *
-              </label>
-              <div className="relative mt-1">
-                <Mail className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                <input
-                  type="email"
-                  required
-                  autoComplete="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="usuario@universidad.edu"
-                  className="w-full rounded-xl border border-slate-200 py-2.5 pl-10 pr-4 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
-                />
+              <div>
+                <label className="block text-xs font-semibold text-slate-700">
+                  Departamento Académico *
+                </label>
+                <div className="relative mt-1">
+                  <Layers className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                  <select
+                    value={department}
+                    onChange={(e) => setDepartment(e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-10 pr-3 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+                  >
+                    {TECNM_DEPARTMENTS.map((dept) => (
+                      <option key={dept} value={dept}>
+                        {dept}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
-            </div>
 
-            <div>
-              <label className="block text-xs font-semibold text-slate-700">
-                Contraseña (mínimo 6 caracteres) *
-              </label>
-              <div className="relative mt-1">
-                <Lock className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                <input
-                  type="password"
-                  required
-                  minLength={6}
-                  autoComplete="new-password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="••••••••"
-                  className="w-full rounded-xl border border-slate-200 py-2.5 pl-10 pr-4 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
-                />
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-semibold text-slate-700">
+                  Campus / Institución
+                </label>
+                <div className="relative mt-1">
+                  <Building2 className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                  <input
+                    type="text"
+                    value={institution}
+                    onChange={(e) => setInstitution(e.target.value)}
+                    placeholder="Tecnológico Nacional de México / ITZ"
+                    className="w-full rounded-xl border border-slate-200 py-2.5 pl-10 pr-4 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-semibold text-slate-700">
+                  Correo Institucional *
+                </label>
+                <div className="relative mt-1">
+                  <Mail className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                  <input
+                    type="email"
+                    required
+                    autoComplete="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder={
+                      role === 'alumno'
+                        ? 'l26090142@zacatepec.tecnm.mx'
+                        : 'docente@zacatepec.tecnm.mx'
+                    }
+                    className="w-full rounded-xl border border-slate-200 py-2.5 pl-10 pr-4 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-semibold text-slate-700">
+                  Contraseña (mínimo 6 caracteres) *
+                </label>
+                <div className="relative mt-1">
+                  <Lock className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                  <input
+                    type="password"
+                    required
+                    minLength={6}
+                    autoComplete="new-password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="••••••••"
+                    className="w-full rounded-xl border border-slate-200 py-2.5 pl-10 pr-4 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+                  />
+                </div>
               </div>
             </div>
 
@@ -235,7 +324,8 @@ export default function RegistroPage() {
               ) : (
                 <>
                   <span>
-                    Registrarme como {role === 'docente' ? 'Docente' : 'Alumno'}
+                    Completar Registro como{' '}
+                    {role === 'docente' ? 'Docente' : 'Alumno'}
                   </span>
                   <ArrowRight className="h-4 w-4" />
                 </>
@@ -245,7 +335,7 @@ export default function RegistroPage() {
 
           <div className="mt-6 border-t border-slate-100 pt-5 text-center">
             <p className="text-xs text-slate-600">
-              ¿Ya tienes una cuenta registrada?{' '}
+              ¿Ya tienes una cuenta institucional?{' '}
               <Link
                 href="/login"
                 className="font-bold text-indigo-600 hover:text-indigo-700"

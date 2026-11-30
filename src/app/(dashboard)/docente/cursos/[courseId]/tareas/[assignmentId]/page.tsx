@@ -16,6 +16,7 @@ import {
   Activity,
 } from 'lucide-react';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
+import { Breadcrumbs } from '@/components/shared/Breadcrumbs';
 import {
   HumanInTheLoopReview,
   EditableCriterionEvaluation,
@@ -289,6 +290,18 @@ export default function DocenteAssignmentEvaluationPage() {
 
   return (
     <div className="space-y-6">
+      <Breadcrumbs
+        items={[
+          { label: 'Portal Docente', href: '/docente' },
+          { label: 'Mis Asignaturas', href: '/docente/cursos' },
+          {
+            label: 'Unidades y Sábana',
+            href: `/docente/cursos/${courseId}`,
+          },
+          { label: assignment?.title || 'Evaluación de Tarea' },
+        ]}
+      />
+
       {/* Navegación Superior */}
       <Link
         href={`/docente/cursos/${courseId}`}

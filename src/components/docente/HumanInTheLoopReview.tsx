@@ -67,6 +67,15 @@ interface HumanInTheLoopReviewProps {
     telemetry: CognitiveTelemetryData;
     student_name: string;
     student_email: string;
+    attempt_number?: number;
+    allow_resubmission?: boolean;
+    previous_attempts_history?: Array<{
+      attempt_number: number;
+      submitted_at: string | null;
+      content_text: string;
+      final_score?: number | null;
+      teacher_general_feedback?: string | null;
+    }>;
   };
   evaluation: {
     id: string;
@@ -132,6 +141,10 @@ export function HumanInTheLoopReview({
   const [isPublished, setIsPublished] = useState<boolean>(
     evaluation?.is_published_to_student || false
   );
+  const [allowResubmission, setAllowResubmission] = useState<boolean>(
+    Boolean(submission.allow_resubmission)
+  );
+  const [isGrantingSecondChance, setIsGrantingSecondChance] = useState(false);
   const [bannerMessage, setBannerMessage] = useState<string | null>(null);
 
   // Detectar si la telemetría o la IA marcaron la entrega como "Condicionada a defensa oral"
@@ -408,6 +421,39 @@ export function HumanInTheLoopReview({
     window.print();
   };
 
+  // Autorizar Segunda Oportunidad (Modelo por Competencias TecNM)
+  const handleGrantSecondOpportunity = async () => {
+    setIsGrantingSecondChance(true);
+    setBannerMessage(null);
+    try {
+      const nextValue = !allowResubmission;
+      const { error } = await supabase
+        .from('submissions')
+        .update({
+          allow_resubmission: nextValue,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', submission.id);
+
+      if (error) throw error;
+
+      setAllowResubmission(nextValue);
+      setBannerMessage(
+        nextValue
+          ? '¡Segunda Oportunidad autorizada! El alumno ha recibido una notificación y puede enviar su Intento #2.'
+          : 'Se revocó el permiso de segunda oportunidad.'
+      );
+    } catch (err) {
+      setBannerMessage(
+        err instanceof Error
+          ? err.message
+          : 'No se pudo actualizar el permiso de segunda oportunidad.'
+      );
+    } finally {
+      setIsGrantingSecondChance(false);
+    }
+  };
+
   const activeSeconds = submission.telemetry?.active_editing_seconds || 0;
   const activeMinutes = Math.floor(activeSeconds / 60);
   const activeRemSeconds = activeSeconds % 60;
@@ -425,6 +471,17 @@ export function HumanInTheLoopReview({
               <span className="text-xs font-bold uppercase tracking-wider text-indigo-600">
                 Revisión Docente (Human-in-the-Loop)
               </span>
+              <span className="rounded-full bg-indigo-950 px-2.5 py-0.5 text-[11px] font-extrabold text-white">
+                Intento #{submission.attempt_number || 1}{' '}
+                {(submission.attempt_number || 1) > 1
+                  ? '(Segunda Oportunidad)'
+                  : '(Primera Oportunidad)'}
+              </span>
+              {allowResubmission && (
+                <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-extrabold text-emerald-800">
+                  2da Oportunidad Autorizada
+                </span>
+              )}
               {requiresOralDefense && (
                 <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-100 px-3 py-0.5 text-xs font-extrabold text-amber-900">
                   <AlertTriangle className="h-3.5 w-3.5 text-amber-700" />
@@ -621,6 +678,53 @@ export function HumanInTheLoopReview({
                   <AcademicMarkdownViewer content={submission.content_text} />
                 )}
               </div>
+
+              {/* Historial Auditable de Intentos Previos (Intento #1) */}
+              {submission.previous_attempts_history &&
+                submission.previous_attempts_history.length > 0 && (
+                  <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50/60 p-4">
+                    <span className="block text-xs font-extrabold uppercase tracking-wider text-amber-900">
+                      Historial Auditable de Intentos Previos (
+                      {submission.previous_attempts_history.length})
+                    </span>
+                    <div className="mt-2 space-y-2">
+                      {submission.previous_attempts_history.map((prev, pIdx) => (
+                        <div
+                          key={pIdx}
+                          className="rounded-lg border border-amber-200 bg-white p-3 text-xs"
+                        >
+                          <div className="flex items-center justify-between font-bold text-slate-800">
+                            <span>
+                              Intento #{prev.attempt_number || pIdx + 1} (1ra
+                              Oportunidad)
+                            </span>
+                            {prev.final_score !== undefined &&
+                              prev.final_score !== null && (
+                                <span className="rounded bg-amber-100 px-2 py-0.5 text-amber-900">
+                                  Nota previa: {prev.final_score}/100
+                                </span>
+                              )}
+                          </div>
+                          {prev.submitted_at && (
+                            <p className="mt-0.5 text-[11px] text-slate-500">
+                              Entregado:{' '}
+                              {new Date(prev.submitted_at).toLocaleString()}
+                            </p>
+                          )}
+                          {prev.teacher_general_feedback && (
+                            <p className="mt-1 text-[11px] text-slate-600">
+                              <strong>Feedback previo:</strong>{' '}
+                              {prev.teacher_general_feedback}
+                            </p>
+                          )}
+                          <p className="mt-1.5 line-clamp-3 font-mono text-[11px] text-slate-500">
+                            {prev.content_text}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
             </div>
           </div>
 
@@ -692,12 +796,12 @@ export function HumanInTheLoopReview({
                     {evaluation.integrity_justification}
                   </p>
 
-                  {/* Métricas de Telemetría del Editor */}
-                  <div className="mt-4 grid grid-cols-1 gap-3 rounded-xl bg-slate-50 p-3.5 sm:grid-cols-3">
+                  {/* Métricas de Telemetría Forense del Editor */}
+                  <div className="mt-4 grid grid-cols-1 gap-3 rounded-xl bg-slate-50 p-3.5 sm:grid-cols-4">
                     <div>
                       <span className="flex items-center gap-1 text-[11px] font-semibold text-slate-500">
                         <Activity className="h-3.5 w-3.5 text-indigo-600" />
-                        Tiempo Activo de Edición
+                        Tiempo Activo
                       </span>
                       <p className="mt-0.5 text-sm font-bold text-slate-900">
                         {activeMinutes}m {activeRemSeconds}s (
@@ -707,11 +811,36 @@ export function HumanInTheLoopReview({
 
                     <div>
                       <span className="text-[11px] font-semibold text-slate-500">
-                        Pegados Masivos (&gt;250 chars)
+                        Salidas de Ventana / Pestaña
                       </span>
-                      <p className="mt-0.5 text-sm font-bold text-amber-700">
-                        {submission.telemetry?.massive_paste_alerts?.length || 0}{' '}
-                        alertas ({totalPastedChars} chars pegados)
+                      <p className="mt-0.5 text-sm font-bold text-slate-800">
+                        {submission.telemetry?.tab_switch_count ??
+                          submission.telemetry?.focus_loss_count ??
+                          0}{' '}
+                        salidas ({Math.floor((submission.telemetry?.outside_window_seconds || 0) / 60)}m{' '}
+                        {(submission.telemetry?.outside_window_seconds || 0) % 60}s fuera)
+                      </p>
+                    </div>
+
+                    <div>
+                      <span className="text-[11px] font-semibold text-slate-500">
+                        Ratio Escritura vs. Pegado
+                      </span>
+                      <p
+                        className={`mt-0.5 text-sm font-extrabold ${
+                          (submission.telemetry?.typed_ratio ?? 100) >= 65
+                            ? 'text-emerald-700'
+                            : (submission.telemetry?.typed_ratio ?? 100) >= 35
+                            ? 'text-amber-700'
+                            : 'text-rose-700'
+                        }`}
+                      >
+                        {submission.telemetry?.typed_ratio ?? 100}% tecleado (
+                        {Math.max(
+                          submission.telemetry?.total_pasted_chars || 0,
+                          totalPastedChars
+                        )}{' '}
+                        chars pegados)
                       </p>
                     </div>
 
@@ -724,6 +853,68 @@ export function HumanInTheLoopReview({
                       </p>
                     </div>
                   </div>
+
+                  {/* Barra Visual de Proporción Tecleado Manual vs Pegado Fraccionado */}
+                  <div className="mt-3 rounded-xl border border-slate-200 bg-white p-3">
+                    <div className="flex items-center justify-between text-[11px] font-bold">
+                      <span className="text-emerald-800">
+                        Construcción Manual ({submission.telemetry?.typed_ratio ?? 100}%)
+                      </span>
+                      <span className="text-amber-800">
+                        Pegado Acumulado (
+                        {100 - (submission.telemetry?.typed_ratio ?? 100)}% •{' '}
+                        {submission.telemetry?.paste_events_count || 0} eventos)
+                      </span>
+                    </div>
+                    <div className="mt-1.5 flex h-2 w-full overflow-hidden rounded-full bg-amber-200">
+                      <div
+                        className="h-full bg-emerald-600 transition-all"
+                        style={{
+                          width: `${submission.telemetry?.typed_ratio ?? 100}%`,
+                        }}
+                      />
+                    </div>
+                  </div>
+
+                  {/* Línea de Tiempo de Construcción Cognitiva (Snapshots: Inicio -> Borrador -> Entrega Final) */}
+                  {submission.telemetry?.evolution_snapshots &&
+                    submission.telemetry.evolution_snapshots.length > 0 && (
+                      <div className="mt-3 rounded-xl border border-indigo-100 bg-indigo-50/40 p-3.5">
+                        <span className="block text-[11px] font-bold uppercase tracking-wider text-indigo-900">
+                          Línea de Tiempo de Evolución del Texto (
+                          {submission.telemetry.evolution_snapshots.length} Hitos Registrados)
+                        </span>
+                        <div className="mt-2.5 max-h-48 space-y-2 overflow-y-auto pr-1">
+                          {submission.telemetry.evolution_snapshots.map(
+                            (snap, sIdx) => (
+                              <div
+                                key={sIdx}
+                                className="rounded-lg border border-indigo-200/70 bg-white p-2.5 text-xs"
+                              >
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <span className="inline-flex items-center gap-1.5 font-bold text-indigo-950">
+                                    <span className="rounded bg-indigo-100 px-1.5 py-0.5 text-[10px] font-extrabold text-indigo-800">
+                                      #{sIdx + 1} {snap.stage_label}
+                                    </span>
+                                    <span>
+                                      {new Date(snap.timestamp).toLocaleTimeString()}
+                                    </span>
+                                  </span>
+                                  <span className="text-[11px] font-semibold text-slate-600">
+                                    {snap.char_count} chars • {Math.floor(snap.active_seconds / 60)}m{' '}
+                                    {snap.active_seconds % 60}s activos •{' '}
+                                    {snap.typed_ratio}% manual
+                                  </span>
+                                </div>
+                                <p className="mt-1 truncate font-mono text-[11px] text-slate-600">
+                                  &ldquo;{snap.excerpt}&rdquo;
+                                </p>
+                              </div>
+                            )
+                          )}
+                        </div>
+                      </div>
+                    )}
 
                   {/* Detalle de Bloques Masivos Pegados */}
                   {submission.telemetry?.massive_paste_alerts?.length > 0 && (
@@ -1022,6 +1213,28 @@ export function HumanInTheLoopReview({
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2.5">
+                      <button
+                        type="button"
+                        disabled={isGrantingSecondChance}
+                        onClick={handleGrantSecondOpportunity}
+                        className={`inline-flex items-center justify-center gap-1.5 rounded-xl border px-4 py-2.5 text-xs font-bold shadow-sm transition sm:text-sm ${
+                          allowResubmission
+                            ? 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+                            : calculatedFinalScore < 70
+                            ? 'border-amber-400 bg-amber-50 text-amber-900 hover:bg-amber-100'
+                            : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+                        }`}
+                      >
+                        {isGrantingSecondChance ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <RefreshCw className="h-4 w-4" />
+                        )}
+                        {allowResubmission
+                          ? '2da Oportunidad Activa (Revocar)'
+                          : 'Autorizar Segunda Oportunidad (Re-entrega)'}
+                      </button>
+
                       <button
                         type="button"
                         onClick={handleExportPdfReport}

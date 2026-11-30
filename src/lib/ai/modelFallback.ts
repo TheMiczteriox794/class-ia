@@ -6,44 +6,21 @@ import type { MultimodalPdfPart } from '@/lib/files/extractText';
 /**
  * Cadena de modelos Gemini en orden de prioridad:
  * 1. gemini-3.8-flash (Principal)
- * 2. gemini-3.8-flash-lite (Primer respaldo rápido ante 503 / high demand)
- * 3. gemini-3.5-flash (Segundo respaldo)
- * 4. gemini-2.5-flash (Respaldo final de alta disponibilidad)
+ * 2. gemini-2.5-flash (Respaldo inmediato de alta disponibilidad para evitar timeouts 504 en Vercel)
  */
 export const GEMINI_FALLBACK_MODELS = [
   'gemini-3.8-flash',
-  'gemini-3.8-flash-lite',
-  'gemini-3.5-flash',
   'gemini-2.5-flash',
 ] as const;
 
 export function isRetryableModelError(error: unknown): boolean {
   if (!error) return false;
-  const message =
-    error instanceof Error
-      ? `${error.name} ${error.message} ${JSON.stringify(error)}`
-      : String(error);
-
-  const normalized = message.toLowerCase();
-  return (
-    normalized.includes('503') ||
-    normalized.includes('429') ||
-    normalized.includes('404') ||
-    normalized.includes('high demand') ||
-    normalized.includes('overloaded') ||
-    normalized.includes('unavailable') ||
-    normalized.includes('resource_exhausted') ||
-    normalized.includes('quota') ||
-    normalized.includes('rate limit') ||
-    normalized.includes('not found') ||
-    normalized.includes('temporarily')
-  );
+  return true;
 }
 
 /**
- * Ejecuta generateObject intentando primero con `gemini-3.8-flash` (maxRetries: 1)
- * y haciendo fallback automático a `gemini-3.8-flash-lite` y `gemini-3.5-flash`
- * si Google reporta saturación temporal (503 / 429 / high demand).
+ * Ejecuta generateObject intentando primero con `gemini-3.8-flash` (maxRetries: 0 para no acumular latencia)
+ * y haciendo fallback inmediato a `gemini-2.5-flash` si el modelo principal no está disponible o está saturado.
  * Soporta además archivos PDF multimodales (`Uint8Array` con `application/pdf`).
  */
 export async function generateObjectWithFallback<T extends z.ZodTypeAny>(params: {
@@ -57,7 +34,8 @@ export async function generateObjectWithFallback<T extends z.ZodTypeAny>(params:
   modelUsed: string;
 }> {
   let lastError: unknown = null;
-  const hasPdfFiles = Array.isArray(params.pdfFiles) && params.pdfFiles.length > 0;
+  const hasPdfFiles =
+    Array.isArray(params.pdfFiles) && params.pdfFiles.length > 0;
 
   const multimodalMessages: CoreMessage[] | undefined = hasPdfFiles
     ? [
@@ -77,6 +55,7 @@ export async function generateObjectWithFallback<T extends z.ZodTypeAny>(params:
 
   for (let i = 0; i < GEMINI_FALLBACK_MODELS.length; i++) {
     const modelId = GEMINI_FALLBACK_MODELS[i];
+    const isLastModel = i === GEMINI_FALLBACK_MODELS.length - 1;
     try {
       const result = multimodalMessages
         ? await generateObject({
@@ -85,7 +64,7 @@ export async function generateObjectWithFallback<T extends z.ZodTypeAny>(params:
             system: params.system,
             messages: multimodalMessages,
             temperature: params.temperature ?? 0.2,
-            maxRetries: 1,
+            maxRetries: isLastModel ? 1 : 0,
           })
         : await generateObject({
             model: google(modelId),
@@ -93,7 +72,7 @@ export async function generateObjectWithFallback<T extends z.ZodTypeAny>(params:
             system: params.system,
             prompt: params.prompt,
             temperature: params.temperature ?? 0.2,
-            maxRetries: 1,
+            maxRetries: isLastModel ? 1 : 0,
           });
 
       if (i > 0) {
@@ -108,15 +87,14 @@ export async function generateObjectWithFallback<T extends z.ZodTypeAny>(params:
       };
     } catch (err) {
       lastError = err;
-      const shouldFallback =
-        i < GEMINI_FALLBACK_MODELS.length - 1 && isRetryableModelError(err);
+      const shouldFallback = !isLastModel && isRetryableModelError(err);
 
       console.warn(
         `[AI_FALLBACK_WARN]: Falló "${modelId}" (${
           err instanceof Error ? err.message : String(err)
         }). ${
           shouldFallback
-            ? `Reintentando con "${GEMINI_FALLBACK_MODELS[i + 1]}"...`
+            ? `Reintentando inmediatamente con "${GEMINI_FALLBACK_MODELS[i + 1]}"...`
             : 'No quedan más modelos de respaldo.'
         }`
       );

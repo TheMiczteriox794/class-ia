@@ -186,18 +186,17 @@ export const GeneratedQuizSchema = z.object({
   questions: z
     .array(
       z.object({
-        id: z.string(),
+        id: z.string().describe('Identificador único de la pregunta, ej. q1, q2...'),
         question: z
           .string()
           .describe('Enunciado claro de la pregunta conceptual o de análisis de código.'),
         code_snippet: z
           .string()
           .optional()
-          .describe('Fragmento opcional de código o pseudocódigo para analizar.'),
+          .describe('Fragmento opcional de código o pseudocódigo para analizar (o vacío si no aplica).'),
         options: z
           .array(z.string())
-          .length(4)
-          .describe('Exactamente 4 opciones de respuesta.'),
+          .describe('Exactamente 4 opciones de respuesta plausibles.'),
         correct_option_index: z
           .number()
           .int()
@@ -209,8 +208,6 @@ export const GeneratedQuizSchema = z.object({
           .describe('Justificación pedagógica breve de por qué esa opción es la correcta.'),
       })
     )
-    .min(3)
-    .max(6)
     .describe('Conjunto de preguntas diagnósticas de opción múltiple.'),
 });
 

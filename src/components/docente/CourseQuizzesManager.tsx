@@ -112,29 +112,54 @@ export function CourseQuizzesManager({
 
   // Generar Quiz Diagnóstico automáticamente con Gemini 3.8 Flash a partir del temario de la unidad
   const handleGenerateWithAI = async () => {
-    if (!activeUnit) return;
     setGeneratingAi(true);
     setFeedback(null);
 
     try {
-      const resp = await fetch('/api/ai/generate-quiz', {
+      const unitNumberToUse = activeUnit?.unit_number || selectedUnitNumber;
+      const unitTitleToUse =
+        activeUnit?.title || `Unidad ${unitNumberToUse} - ${courseTitle}`;
+
+      const res = await fetch('/api/ai/generate-quiz', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           courseId,
-          courseTitle,
-          unitNumber: activeUnit.unit_number,
-          unitTitle: activeUnit.title,
-          specificCompetency: activeUnit.specific_competency || '',
-          syllabusTopics: activeUnit.syllabus_topics || '',
+          courseTitle: courseTitle || 'Asignatura Universitaria',
+          unitNumber: unitNumberToUse,
+          unitTitle: unitTitleToUse,
+          specificCompetency: activeUnit?.specific_competency || '',
+          syllabusTopics: activeUnit?.syllabus_topics || '',
           questionCount: 5,
         }),
       });
 
-      const result = await resp.json();
-      if (!resp.ok || !result.success) {
+      const text = await res.text();
+      let result: {
+        success?: boolean;
+        error?: string;
+        modelUsed?: string;
+        data?: {
+          quiz_title: string;
+          quiz_description: string;
+          questions: QuizQuestionItem[];
+        };
+      } | null = null;
+
+      try {
+        result = text ? JSON.parse(text) : null;
+      } catch {
         throw new Error(
-          result.error || 'No se pudo generar el quiz con Gemini.'
+          !res.ok
+            ? `El servidor devolvió un error (${res.status}): ${text.slice(0, 140) || 'Tiempo de espera agotado o respuesta inválida'}. Por favor intenta nuevamente.`
+            : 'La respuesta del servidor no contiene un formato JSON válido.'
+        );
+      }
+
+      if (!res.ok || !result?.success || !result?.data) {
+        throw new Error(
+          result?.error ||
+            `No se pudo generar el quiz con Gemini (código ${res.status}).`
         );
       }
 
@@ -144,7 +169,7 @@ export function CourseQuizzesManager({
       setShowBuilder(true);
       setFeedback({
         type: 'success',
-        text: `Quiz diagnóstico generado con ${result.modelUsed}. Puedes revisar o ajustar cualquier pregunta antes de publicarlo.`,
+        text: `Quiz diagnóstico generado con ${result.modelUsed || 'Gemini'}. Puedes revisar o ajustar cualquier pregunta antes de publicarlo.`,
       });
     } catch (err) {
       setFeedback({

@@ -7,6 +7,12 @@ export interface SubmissionFileAttachment {
   size_bytes: number;
 }
 
+export interface MultimodalPdfPart {
+  filename: string;
+  data: Uint8Array;
+  mediaType: 'application/pdf';
+}
+
 const CODE_AND_TEXT_EXTENSIONS = new Set([
   'py',
   'java',
@@ -21,6 +27,7 @@ const CODE_AND_TEXT_EXTENSIONS = new Set([
   'txt',
   'md',
   'json',
+  'csv',
   'sql',
   'html',
   'css',
@@ -41,26 +48,31 @@ async function extractBufferText(
 ): Promise<string> {
   const ext = getExtension(filename);
 
-  // 1. Código fuente y archivos de texto plano (lectura directa UTF-8)
+  // 1. Código fuente y archivos de texto plano/CSV (lectura directa UTF-8)
   if (
     CODE_AND_TEXT_EXTENSIONS.has(ext) ||
     mimeType.startsWith('text/') ||
-    mimeType === 'application/json'
+    mimeType === 'application/json' ||
+    mimeType === 'text/csv'
   ) {
     return buffer.toString('utf-8');
   }
 
-  // 2. Documentos PDF (usando pdf-parse compatible con Node.js)
+  // 2. Documentos PDF (extracción de texto de respaldo para embeddings pgvector)
   if (ext === 'pdf' || mimeType === 'application/pdf') {
-    const pdfParseModule = (await import('pdf-parse')) as unknown as {
-      default?: (buf: Buffer) => Promise<{ text: string }>;
-    } & ((buf: Buffer) => Promise<{ text: string }>);
-    const pdfParse =
-      typeof pdfParseModule.default === 'function'
-        ? pdfParseModule.default
-        : pdfParseModule;
-    const pdfData = await pdfParse(buffer);
-    return (pdfData.text || '').trim();
+    try {
+      const pdfParseModule = (await import('pdf-parse')) as unknown as {
+        default?: (buf: Buffer) => Promise<{ text: string }>;
+      } & ((buf: Buffer) => Promise<{ text: string }>);
+      const pdfParse =
+        typeof pdfParseModule.default === 'function'
+          ? pdfParseModule.default
+          : pdfParseModule;
+      const pdfData = await pdfParse(buffer);
+      return (pdfData.text || '').trim();
+    } catch {
+      return `[Documento PDF adjunto: ${filename} — enviado como adjunto multimodal directo a Gemini]`;
+    }
   }
 
   // 3. Documentos Word .docx (usando mammoth compatible con Node.js)
@@ -79,7 +91,8 @@ async function extractBufferText(
 
 /**
  * Descarga todos los archivos de file_attachments desde Supabase Storage (bucket 'submissions'),
- * extrae su contenido textual y lo concatena con el texto redactado en el editor integrado.
+ * extrae su contenido textual UTF-8 para código/texto/DOCX, y si es un PDF también devuelve
+ * su Uint8Array en `multimodalPdfParts` para enviarlo directamente a Gemini 3.8 Flash.
  */
 export async function buildFullSubmissionContent(params: {
   supabase: SupabaseClient;
@@ -88,9 +101,11 @@ export async function buildFullSubmissionContent(params: {
   storageBucket?: string;
 }): Promise<{
   fullSubmissionContent: string;
+  multimodalPdfParts: MultimodalPdfPart[];
   extractedFilesSummary: Array<{
     name: string;
     extractedChars: number;
+    multimodalPdf?: boolean;
     status: 'ok' | 'error';
   }>;
 }> {
@@ -102,9 +117,11 @@ export async function buildFullSubmissionContent(params: {
   } = params;
 
   const sections: string[] = [];
+  const multimodalPdfParts: MultimodalPdfPart[] = [];
   const extractedFilesSummary: Array<{
     name: string;
     extractedChars: number;
+    multimodalPdf?: boolean;
     status: 'ok' | 'error';
   }> = [];
 
@@ -135,7 +152,21 @@ export async function buildFullSubmissionContent(params: {
         }
 
         const arrayBuffer = await fileBlob.arrayBuffer();
+        const uint8Array = new Uint8Array(arrayBuffer);
         const buffer = Buffer.from(arrayBuffer);
+        const ext = getExtension(attachment.name);
+        const isPdf =
+          ext === 'pdf' ||
+          (attachment.mime_type || '').toLowerCase() === 'application/pdf';
+
+        if (isPdf) {
+          multimodalPdfParts.push({
+            filename: attachment.name,
+            data: uint8Array,
+            mediaType: 'application/pdf',
+          });
+        }
+
         const extractedText = await extractBufferText(
           buffer,
           attachment.name,
@@ -145,6 +176,7 @@ export async function buildFullSubmissionContent(params: {
         extractedFilesSummary.push({
           name: attachment.name,
           extractedChars: extractedText.length,
+          multimodalPdf: isPdf,
           status: 'ok',
         });
 
@@ -164,6 +196,7 @@ export async function buildFullSubmissionContent(params: {
 
   return {
     fullSubmissionContent: sections.join('\n\n').trim(),
+    multimodalPdfParts,
     extractedFilesSummary,
   };
 }

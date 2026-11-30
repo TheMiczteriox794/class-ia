@@ -15,6 +15,8 @@ import {
   CheckCircle2,
   EyeOff,
   GitCommitHorizontal,
+  RefreshCw,
+  HardDrive,
 } from 'lucide-react';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import type { SubmissionFileAttachment } from '@/lib/files/extractText';
@@ -141,6 +143,9 @@ export function TelemetryEditor({
   const [isUploading, setIsUploading] = useState(false);
   const [isSavingDraft, setIsSavingDraft] = useState(false);
   const [isSubmittingFinal, setIsSubmittingFinal] = useState(false);
+  const [isRetryingAi, setIsRetryingAi] = useState(false);
+  const [needsAiRetry, setNeedsAiRetry] = useState(false);
+  const [localDraftRestored, setLocalDraftRestored] = useState(false);
   const [submitProgressStage, setSubmitProgressStage] = useState<
     null | { step: 1 | 2 | 3; label: string }
   >(null);
@@ -164,6 +169,84 @@ export function TelemetryEditor({
       status === 'evaluando_ia' ||
       status === 'revision_docente' ||
       status === 'publicado');
+
+  // Clave única en localStorage por alumno, tarea y número de intento
+  const effectiveAttemptForStorage = allowResubmission
+    ? attemptNumber + 1
+    : attemptNumber;
+  const localStorageKey =
+    studentId && assignmentId
+      ? `classia_draft_${studentId}_${assignmentId}_${effectiveAttemptForStorage}`
+      : null;
+
+  // 0. Restaurar borrador y telemetría desde localStorage al montar si hubo recarga o desconexión
+  useEffect(() => {
+    if (!localStorageKey || isLocked) return;
+    try {
+      const raw = window.localStorage.getItem(localStorageKey);
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as {
+        contentText?: string;
+        telemetry?: CognitiveTelemetryData;
+        savedAt?: string;
+      };
+
+      if (parsed && parsed.telemetry) {
+        const localSec = parsed.telemetry.active_editing_seconds || 0;
+        const dbSec = initialSubmission?.telemetry?.active_editing_seconds || 0;
+        const hasNewerText =
+          typeof parsed.contentText === 'string' &&
+          parsed.contentText.length > 0 &&
+          parsed.contentText !== (initialSubmission?.content_text || '');
+
+        if (localSec >= dbSec || hasNewerText) {
+          if (typeof parsed.contentText === 'string') {
+            setContentText(parsed.contentText);
+          }
+          setTelemetry((prev) => ({
+            ...prev,
+            ...parsed.telemetry,
+            active_editing_seconds: Math.max(
+              prev.active_editing_seconds,
+              localSec
+            ),
+            total_typed_chars: Math.max(
+              prev.total_typed_chars || 0,
+              parsed.telemetry?.total_typed_chars || 0
+            ),
+            total_pasted_chars: Math.max(
+              prev.total_pasted_chars || 0,
+              parsed.telemetry?.total_pasted_chars || 0
+            ),
+          }));
+          setLocalDraftRestored(true);
+        }
+      }
+    } catch {
+      // Ignorar si localStorage no está disponible
+    }
+  }, [localStorageKey, isLocked, initialSubmission]);
+
+  // 0.1 Auto-guardado en localStorage cada 5 segundos para evitar pérdida de datos o falsos pegados
+  useEffect(() => {
+    if (!localStorageKey || isLocked) return;
+    const interval = setInterval(() => {
+      try {
+        window.localStorage.setItem(
+          localStorageKey,
+          JSON.stringify({
+            contentText,
+            telemetry,
+            savedAt: new Date().toISOString(),
+          })
+        );
+      } catch {
+        // Ignorar cuota excedida en localStorage
+      }
+    }, 5000);
+
+    return () => clearInterval(interval);
+  }, [localStorageKey, isLocked, contentText, telemetry]);
 
   // Helper para crear un snapshot de evolución compacto (máximo 15 hitos: Inicio -> Borradores -> Entrega Final)
   const buildEvolutionSnapshot = useCallback(
@@ -495,7 +578,7 @@ export function TelemetryEditor({
 
   // Entregar Tarea Definitiva y Disparar Pipeline Automatizado (/api/ai/evaluate-submission)
   const handleFinalSubmit = async () => {
-    if (isLocked) return;
+    if (isLocked || isSubmittingFinal) return;
 
     if (contentText.trim().length < 10 && attachments.length === 0) {
       setStatusMessage({
@@ -506,6 +589,7 @@ export function TelemetryEditor({
     }
 
     setIsSubmittingFinal(true);
+    setNeedsAiRetry(false);
     setStatusMessage(null);
     setSubmitProgressStage({
       step: 1,
@@ -565,6 +649,15 @@ export function TelemetryEditor({
 
       if (submitErr || !savedRow) throw submitErr;
 
+      // Eliminar borrador de localStorage ÚNICAMENTE tras confirmar guardado exitoso en Supabase
+      if (localStorageKey) {
+        try {
+          window.localStorage.removeItem(localStorageKey);
+        } catch {
+          // Ignorar
+        }
+      }
+
       setSubmissionId(savedRow.id);
       setAttemptNumber(nextAttemptNumber);
       setAllowResubmission(false);
@@ -577,31 +670,40 @@ export function TelemetryEditor({
           '2/3 Analizando trazabilidad, similitud y rúbrica con Gemini en paralelo...',
       });
 
-      const evalResp = await fetch('/api/ai/evaluate-submission', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ submissionId: savedRow.id }),
-      });
-
-      setSubmitProgressStage({
-        step: 3,
-        label: '3/3 ¡Listo! Entrega y evaluación preliminar registradas.',
-      });
-
-      if (evalResp.ok) {
-        setStatus('revision_docente');
-        setStatusMessage({
-          type: 'success',
-          text: '¡Tarea entregada! El motor de IA ha procesado la evaluación preliminar y fue enviada a tu docente para revisión final.',
+      try {
+        const evalResp = await fetch('/api/ai/evaluate-submission', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ submissionId: savedRow.id }),
         });
-      } else {
+
+        if (evalResp.ok) {
+          setSubmitProgressStage({
+            step: 3,
+            label: '3/3 ¡Listo! Entrega y evaluación preliminar registradas.',
+          });
+          setStatus('revision_docente');
+          setStatusMessage({
+            type: 'success',
+            text: '¡Tarea entregada! El motor de IA ha procesado la evaluación preliminar y fue enviada a tu docente para revisión final.',
+          });
+          onSubmissionCompleted?.(savedRow.id);
+        } else {
+          setNeedsAiRetry(true);
+          setSubmitProgressStage(null);
+          setStatusMessage({
+            type: 'warning',
+            text: 'Tu entrega quedó guardada de forma segura en Supabase dentro del plazo, pero el servicio de IA estuvo temporalmente saturado. Haz clic en "Reintentar análisis IA" abajo.',
+          });
+        }
+      } catch {
+        setNeedsAiRetry(true);
+        setSubmitProgressStage(null);
         setStatusMessage({
-          type: 'success',
-          text: '¡Tarea entregada correctamente dentro del plazo!',
+          type: 'warning',
+          text: 'Tu entrega quedó guardada de forma segura en la base de datos, pero la conexión con el motor de IA expiró. Puedes reintentar el análisis sin perder tu trabajo.',
         });
       }
-
-      onSubmissionCompleted?.(savedRow.id);
     } catch (err) {
       setSubmitProgressStage(null);
       setStatusMessage({
@@ -613,6 +715,55 @@ export function TelemetryEditor({
       });
     } finally {
       setIsSubmittingFinal(false);
+    }
+  };
+
+  // Botón de resiliencia para reintentar análisis IA si hubo timeout de red
+  const handleRetryAiAnalysis = async () => {
+    if (!submissionId || isRetryingAi) return;
+    setIsRetryingAi(true);
+    setStatusMessage(null);
+    setSubmitProgressStage({
+      step: 2,
+      label: '2/3 Reintentando evaluación con Gemini y respaldo automático...',
+    });
+
+    try {
+      const evalResp = await fetch('/api/ai/evaluate-submission', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ submissionId }),
+      });
+
+      if (!evalResp.ok) {
+        const errData = await evalResp.json().catch(() => ({}));
+        throw new Error(
+          errData.error || 'El motor de IA sigue ocupado. Intenta de nuevo en unos segundos.'
+        );
+      }
+
+      setNeedsAiRetry(false);
+      setStatus('revision_docente');
+      setSubmitProgressStage({
+        step: 3,
+        label: '3/3 ¡Listo! Análisis de IA completado con éxito.',
+      });
+      setStatusMessage({
+        type: 'success',
+        text: '¡Análisis de IA completado! Tu entrega ya está lista en el panel de revisión de tu docente.',
+      });
+      onSubmissionCompleted?.(submissionId);
+    } catch (err) {
+      setSubmitProgressStage(null);
+      setStatusMessage({
+        type: 'warning',
+        text:
+          err instanceof Error
+            ? err.message
+            : 'No se pudo completar el análisis IA.',
+      });
+    } finally {
+      setIsRetryingAi(false);
     }
   };
 
@@ -719,7 +870,7 @@ export function TelemetryEditor({
       {/* Mensajes de estado o alertas de pegado */}
       {statusMessage && (
         <div
-          className={`flex items-start gap-2.5 rounded-xl border p-3.5 text-xs font-medium ${
+          className={`flex flex-col justify-between gap-3 rounded-xl border p-3.5 text-xs font-medium sm:flex-row sm:items-center ${
             statusMessage.type === 'warning'
               ? 'border-amber-200 bg-amber-50 text-amber-900'
               : statusMessage.type === 'error'
@@ -729,12 +880,39 @@ export function TelemetryEditor({
               : 'border-indigo-200 bg-indigo-50 text-indigo-900'
           }`}
         >
-          {statusMessage.type === 'success' ? (
-            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
-          ) : (
-            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+          <div className="flex items-start gap-2.5">
+            {statusMessage.type === 'success' ? (
+              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+            ) : (
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+            )}
+            <span>{statusMessage.text}</span>
+          </div>
+
+          {needsAiRetry && submissionId && (
+            <button
+              type="button"
+              disabled={isRetryingAi}
+              onClick={handleRetryAiAnalysis}
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-amber-700 px-3 py-1.5 text-xs font-bold text-white shadow-sm hover:bg-amber-800 disabled:opacity-50"
+            >
+              {isRetryingAi ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <RefreshCw className="h-3.5 w-3.5" />
+              )}
+              Reintentar análisis IA
+            </button>
           )}
-          <span>{statusMessage.text}</span>
+        </div>
+      )}
+
+      {localDraftRestored && !isLocked && (
+        <div className="flex items-center gap-2 rounded-lg border border-indigo-100 bg-indigo-50/50 px-3 py-1.5 text-[11px] font-semibold text-indigo-800">
+          <HardDrive className="h-3.5 w-3.5 text-indigo-600" />
+          <span>
+            Borrador local y métricas acumuladas restauradas automáticamente (auto-guardado cada 5s activo).
+          </span>
         </div>
       )}
 

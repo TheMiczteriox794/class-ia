@@ -9,9 +9,15 @@ import {
   buildRubricCopilotUserPrompt,
 } from '@/lib/ai/prompts';
 import { generateObjectWithFallback } from '@/lib/ai/modelFallback';
-import { createSupabaseServerClient } from '@/lib/supabase/server';
+import {
+  createSupabaseServerClient,
+  createSupabaseAdminClient,
+} from '@/lib/supabase/server';
+
+export const maxDuration = 60;
 
 const RequestBodySchema = z.object({
+  courseId: z.string().uuid().optional(),
   courseTitle: z.string().default('Materia Universitaria'),
   unitNumber: z.number().int().min(1).max(5).default(1),
   assignmentTitle: z.string().min(3),
@@ -23,7 +29,7 @@ const RequestBodySchema = z.object({
 
 export async function POST(req: NextRequest) {
   try {
-    // 1. Blindaje de seguridad para despliegue público: verificar sesión autenticada
+    // 1. Validar sesión autenticada
     const supabaseAuth = await createSupabaseServerClient();
     const {
       data: { user },
@@ -54,8 +60,46 @@ export async function POST(req: NextRequest) {
     }
 
     const payload = parsed.data;
+    const supabaseAdmin = createSupabaseAdminClient();
 
-    // 2. Llamada estructurada con fallback automático:
+    // 2. Autorización estricta Anti-IDOR en Base de Datos:
+    // Verificar que el usuario tenga rol 'docente' y que, si envía courseId, sea el teacher_id titular.
+    const { data: profile } = await supabaseAdmin
+      .from('profiles')
+      .select('role')
+      .eq('id', user.id)
+      .maybeSingle();
+
+    const userRole = profile?.role || user.user_metadata?.role;
+    if (userRole !== 'docente') {
+      return NextResponse.json(
+        {
+          error:
+            'Acceso denegado (403 Forbidden): Solo los usuarios con rol Docente pueden utilizar el Copiloto de Rúbricas.',
+        },
+        { status: 403 }
+      );
+    }
+
+    if (payload.courseId) {
+      const { data: course } = await supabaseAdmin
+        .from('courses')
+        .select('teacher_id')
+        .eq('id', payload.courseId)
+        .maybeSingle();
+
+      if (course && course.teacher_id !== user.id) {
+        return NextResponse.json(
+          {
+            error:
+              'Acceso denegado (403 Forbidden): No eres el docente titular de esta asignatura.',
+          },
+          { status: 403 }
+        );
+      }
+    }
+
+    // 3. Llamada estructurada con fallback automático:
     // gemini-3.8-flash -> gemini-3.8-flash-lite -> gemini-3.5-flash
     const { object: copilotAudit, modelUsed } =
       await generateObjectWithFallback({

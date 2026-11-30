@@ -183,6 +183,9 @@ export default function DocenteCourseDetailPage() {
   const [annUrl, setAnnUrl] = useState('');
   const [annPinned, setAnnPinned] = useState(false);
   const [savingAnnouncement, setSavingAnnouncement] = useState(false);
+  const [runningDemoAction, setRunningDemoAction] = useState<
+    null | 'seed' | 'clean'
+  >(null);
 
   const [createError, setCreateError] = useState<string | null>(null);
   const [createSuccess, setCreateSuccess] = useState<string | null>(null);
@@ -650,6 +653,41 @@ export default function DocenteCourseDetailPage() {
       await loadCourseData();
     } else {
       setCreateError(error.message);
+    }
+  };
+
+  // Simulador de Grupo (Modo Demostración Académica)
+  const handleRunDemoSimulator = async (action: 'seed' | 'clean') => {
+    if (!courseId || runningDemoAction) return;
+    setRunningDemoAction(action);
+    setCreateError(null);
+    setCreateSuccess(null);
+
+    try {
+      const resp = await fetch('/api/demo/seed-course', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ courseId, action }),
+      });
+
+      const data = await resp.json();
+      if (!resp.ok || !data.success) {
+        throw new Error(
+          data.error || 'No se pudo ejecutar el simulador de demostración.'
+        );
+      }
+
+      setCreateSuccess(data.message);
+      await loadCourseData();
+      router.refresh();
+    } catch (err) {
+      setCreateError(
+        err instanceof Error
+          ? err.message
+          : 'Error en el simulador de demostración.'
+      );
+    } finally {
+      setRunningDemoAction(null);
     }
   };
 
@@ -1688,7 +1726,52 @@ export default function DocenteCourseDetailPage() {
           PESTAÑA 3: PADRÓN OFICIAL DE ALUMNOS Y GRUPO (CONTROL ESCOLAR)
       ==================================================================== */}
       {activeTab === 'grupo' && (
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <div className="space-y-5">
+          {/* Panel Discreto: Simulador de Grupo (Modo Demostración para Presentación Académica) */}
+          <div className="rounded-2xl border border-indigo-200 bg-gradient-to-r from-indigo-50/80 via-white to-slate-50 p-4 shadow-sm sm:p-5">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-100 px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-indigo-800">
+                  <Sparkles className="h-3 w-3" />
+                  Simulador de Grupo (Modo Demostración Académica)
+                </span>
+                <h3 className="mt-1 text-sm font-bold text-slate-900">
+                  Generador de Escenario Controlado para Presentación en Vivo
+                </h3>
+                <p className="text-xs text-slate-600">
+                  Carga 5 alumnos con matrículas TecNM (`26090101`–`26090105`) y entregas que demuestran: autoría auténtica (95/100), colusión vectorial (91.4%), pegado masivo en 12s y segunda oportunidad (&lt;70).
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
+                <button
+                  type="button"
+                  disabled={runningDemoAction !== null}
+                  onClick={() => handleRunDemoSimulator('seed')}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-bold text-white shadow-sm hover:bg-indigo-700 disabled:opacity-50"
+                >
+                  <Sparkles className="h-3.5 w-3.5" />
+                  {runningDemoAction === 'seed'
+                    ? 'Cargando Escenario...'
+                    : 'Cargar 5 Entregas de Escenario Realista'}
+                </button>
+
+                <button
+                  type="button"
+                  disabled={runningDemoAction !== null}
+                  onClick={() => handleRunDemoSimulator('clean')}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-white px-3.5 py-2 text-xs font-bold text-rose-700 hover:bg-rose-50 disabled:opacity-50"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  {runningDemoAction === 'clean'
+                    ? 'Limpiando...'
+                    : 'Limpiar Datos de Demostración'}
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
           <div className="flex flex-col gap-2 border-b border-slate-100 pb-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h2 className="text-base font-bold text-slate-900">
@@ -1801,6 +1884,7 @@ export default function DocenteCourseDetailPage() {
               </table>
             </div>
           )}
+          </div>
         </div>
       )}
 

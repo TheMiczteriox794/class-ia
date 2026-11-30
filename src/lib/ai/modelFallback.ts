@@ -1,6 +1,7 @@
-import { generateObject } from 'ai';
+import { generateObject, type CoreMessage } from 'ai';
 import { google } from '@ai-sdk/google';
 import { z } from 'zod';
+import type { MultimodalPdfPart } from '@/lib/files/extractText';
 
 /**
  * Cadena de modelos Gemini en orden de prioridad:
@@ -43,29 +44,57 @@ export function isRetryableModelError(error: unknown): boolean {
  * Ejecuta generateObject intentando primero con `gemini-3.8-flash` (maxRetries: 1)
  * y haciendo fallback automático a `gemini-3.8-flash-lite` y `gemini-3.5-flash`
  * si Google reporta saturación temporal (503 / 429 / high demand).
+ * Soporta además archivos PDF multimodales (`Uint8Array` con `application/pdf`).
  */
 export async function generateObjectWithFallback<T extends z.ZodTypeAny>(params: {
   schema: T;
   system: string;
   prompt: string;
   temperature?: number;
+  pdfFiles?: MultimodalPdfPart[];
 }): Promise<{
   object: z.infer<T>;
   modelUsed: string;
 }> {
   let lastError: unknown = null;
+  const hasPdfFiles = Array.isArray(params.pdfFiles) && params.pdfFiles.length > 0;
+
+  const multimodalMessages: CoreMessage[] | undefined = hasPdfFiles
+    ? [
+        {
+          role: 'user',
+          content: [
+            { type: 'text', text: params.prompt },
+            ...(params.pdfFiles || []).map((pdf) => ({
+              type: 'file' as const,
+              data: pdf.data,
+              mimeType: pdf.mediaType,
+            })),
+          ],
+        },
+      ]
+    : undefined;
 
   for (let i = 0; i < GEMINI_FALLBACK_MODELS.length; i++) {
     const modelId = GEMINI_FALLBACK_MODELS[i];
     try {
-      const result = await generateObject({
-        model: google(modelId),
-        schema: params.schema,
-        system: params.system,
-        prompt: params.prompt,
-        temperature: params.temperature ?? 0.2,
-        maxRetries: 1,
-      });
+      const result = multimodalMessages
+        ? await generateObject({
+            model: google(modelId),
+            schema: params.schema,
+            system: params.system,
+            messages: multimodalMessages,
+            temperature: params.temperature ?? 0.2,
+            maxRetries: 1,
+          })
+        : await generateObject({
+            model: google(modelId),
+            schema: params.schema,
+            system: params.system,
+            prompt: params.prompt,
+            temperature: params.temperature ?? 0.2,
+            maxRetries: 1,
+          });
 
       if (i > 0) {
         console.info(

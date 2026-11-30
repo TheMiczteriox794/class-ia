@@ -22,6 +22,8 @@ const EvaluateRequestSchema = z.object({
   forceReevaluate: z.boolean().optional().default(false),
 });
 
+export const maxDuration = 60;
+
 /**
  * Pipeline Automatizado de Evaluación (Pasos A, B, C y D) Optimizado con Ejecución Paralela:
  * 1. Blindaje de sesión autenticada (401 Unauthorized si no hay sesión) + Guardia de ejecución única.
@@ -188,20 +190,23 @@ export async function POST(req: NextRequest) {
       .eq('id', submissionId);
 
     // ========================================================================
-    // 4. EXTRACTOR UNIFICADO DE ARCHIVOS ADJUNTOS + TEXTO DEL EDITOR
+    // 4. EXTRACTOR UNIFICADO DE ARCHIVOS ADJUNTOS (UTF-8 + PDF MULTIMODAL)
     // ========================================================================
     const attachments = (submission.file_attachments ||
       []) as SubmissionFileAttachment[];
 
-    const { fullSubmissionContent, extractedFilesSummary } =
-      await buildFullSubmissionContent({
-        supabase: supabaseAdmin,
-        editorText: submission.content_text,
-        fileAttachments: attachments,
-        storageBucket: 'submissions',
-      });
+    const {
+      fullSubmissionContent,
+      multimodalPdfParts,
+      extractedFilesSummary,
+    } = await buildFullSubmissionContent({
+      supabase: supabaseAdmin,
+      editorText: submission.content_text,
+      fileAttachments: attachments,
+      storageBucket: 'submissions',
+    });
 
-    if (fullSubmissionContent.length < 20) {
+    if (fullSubmissionContent.length < 20 && multimodalPdfParts.length === 0) {
       return NextResponse.json(
         {
           error:
@@ -321,7 +326,9 @@ export async function POST(req: NextRequest) {
           assignmentTitle: assignment.title,
           assignmentDescription: assignment.description,
           rubricCriteria: criteria,
-          submissionText: fullSubmissionContent,
+          submissionText:
+            fullSubmissionContent ||
+            '[El alumno entregó documento(s) PDF adjunto(s) evaluados de forma multimodal]',
           telemetry,
           peerSimilaritySummary: {
             max_similarity_percentage: 0,
@@ -329,6 +336,7 @@ export async function POST(req: NextRequest) {
           },
         }),
         temperature: 0.15,
+        pdfFiles: multimodalPdfParts,
       });
     };
 

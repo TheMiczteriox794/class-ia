@@ -121,6 +121,7 @@ export function CourseQuizzesManager({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          courseId,
           courseTitle,
           unitNumber: activeUnit.unit_number,
           unitTitle: activeUnit.title,

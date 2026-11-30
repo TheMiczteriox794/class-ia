@@ -2,9 +2,15 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { GeneratedQuizSchema } from '@/lib/ai/schemas';
 import { generateObjectWithFallback } from '@/lib/ai/modelFallback';
-import { createSupabaseServerClient } from '@/lib/supabase/server';
+import {
+  createSupabaseServerClient,
+  createSupabaseAdminClient,
+} from '@/lib/supabase/server';
+
+export const maxDuration = 60;
 
 const GenerateQuizBodySchema = z.object({
+  courseId: z.string().uuid().optional(),
   courseTitle: z.string().default('Asignatura Universitaria'),
   unitNumber: z.number().int().min(1).max(5),
   unitTitle: z.string().min(2),
@@ -23,6 +29,7 @@ REGLAS PEDAGÓGICAS:
 
 export async function POST(req: NextRequest) {
   try {
+    // 1. Validar sesión autenticada
     const supabaseAuth = await createSupabaseServerClient();
     const {
       data: { user },
@@ -53,6 +60,43 @@ export async function POST(req: NextRequest) {
     }
 
     const payload = parsed.data;
+    const supabaseAdmin = createSupabaseAdminClient();
+
+    // 2. Verificación estricta Anti-IDOR en base de datos
+    const { data: profile } = await supabaseAdmin
+      .from('profiles')
+      .select('role')
+      .eq('id', user.id)
+      .maybeSingle();
+
+    const userRole = profile?.role || user.user_metadata?.role;
+    if (userRole !== 'docente') {
+      return NextResponse.json(
+        {
+          error:
+            'Acceso denegado (403 Forbidden): Solo los docentes pueden generar evaluaciones diagnósticas.',
+        },
+        { status: 403 }
+      );
+    }
+
+    if (payload.courseId) {
+      const { data: course } = await supabaseAdmin
+        .from('courses')
+        .select('teacher_id')
+        .eq('id', payload.courseId)
+        .maybeSingle();
+
+      if (!course || course.teacher_id !== user.id) {
+        return NextResponse.json(
+          {
+            error:
+              'Acceso denegado (403 Forbidden): El curso especificado no pertenece a tu cuenta docente.',
+          },
+          { status: 403 }
+        );
+      }
+    }
 
     const { object: generatedQuiz, modelUsed } =
       await generateObjectWithFallback({

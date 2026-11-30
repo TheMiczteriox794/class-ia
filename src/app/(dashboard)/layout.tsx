@@ -314,18 +314,18 @@ export default function DashboardLayout({
             href={activeRole === 'docente' ? '/docente' : '/alumno'}
             className="flex items-center gap-2.5 overflow-hidden"
           >
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-sm">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-950 via-indigo-700 to-indigo-600 text-white shadow-sm">
               <BrainCircuit className="h-5 w-5" />
             </div>
             {!isSidebarCollapsed && (
               <div className="flex flex-col">
-                <span className="text-base font-extrabold tracking-tight text-slate-900">
+                <span className="text-base font-black tracking-tight text-slate-900">
                   Class IA
                 </span>
-                <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-600">
+                <span className="text-[10px] font-extrabold uppercase tracking-wider text-indigo-600">
                   {activeRole === 'docente'
-                    ? 'Docente • TecNM'
-                    : 'Alumno • TecNM'}
+                    ? 'Docente • TecNM / ITZ'
+                    : 'Alumno • TecNM / ITZ'}
                 </span>
               </div>
             )}

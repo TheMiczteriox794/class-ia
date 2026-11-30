@@ -45,6 +45,7 @@ export default function RegistroPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
+  const [emailDomainBadge, setEmailDomainBadge] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
@@ -53,6 +54,7 @@ export default function RegistroPage() {
     setLoading(true);
     setErrorMsg(null);
     setSuccessMsg(null);
+    setEmailDomainBadge(null);
 
     try {
       if (role === 'alumno' && !studentId.trim()) {
@@ -61,10 +63,27 @@ export default function RegistroPage() {
         );
       }
 
+      // 1. Validación estricta de correo (Anti-Disposable + Verificación DNS MX en tiempo real)
+      const emailCheckResp = await fetch('/api/auth/validate-email', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: email.trim() }),
+      });
+
+      const emailCheckData = await emailCheckResp.json();
+      if (!emailCheckResp.ok || !emailCheckData.valid) {
+        throw new Error(
+          emailCheckData.error ||
+            'El correo ingresado no es válido o pertenece a un dominio temporal.'
+        );
+      }
+
+      setEmailDomainBadge(emailCheckData.categoryLabel || 'Dominio MX Verificado');
+
       const cleanStudentId = studentId.trim().toUpperCase() || null;
 
       const { data, error } = await supabase.auth.signUp({
-        email: email.trim(),
+        email: email.trim().toLowerCase(),
         password,
         options: {
           data: {
@@ -82,7 +101,7 @@ export default function RegistroPage() {
         throw error;
       }
 
-      if (data.user && data.session) {
+      if (data.user && data.session && data.user.email_confirmed_at) {
         await supabase
           .from('profiles')
           .update({
@@ -97,8 +116,10 @@ export default function RegistroPage() {
         router.push(role === 'docente' ? '/docente' : '/alumno');
         router.refresh();
       } else {
-        setSuccessMsg(
-          '¡Registro institucional exitoso! Revisa tu correo para confirmar tu cuenta o inicia sesión directamente.'
+        router.push(
+          `/verificar-correo?email=${encodeURIComponent(
+            email.trim().toLowerCase()
+          )}`
         );
       }
     } catch (err) {
@@ -273,9 +294,16 @@ export default function RegistroPage() {
               </div>
 
               <div className="sm:col-span-2">
-                <label className="block text-xs font-semibold text-slate-700">
-                  Correo Institucional *
-                </label>
+                <div className="flex items-center justify-between">
+                  <label className="block text-xs font-semibold text-slate-700">
+                    Correo Institucional o Personal Verificado *
+                  </label>
+                  {emailDomainBadge && (
+                    <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[10px] font-extrabold text-emerald-800">
+                      {emailDomainBadge}
+                    </span>
+                  )}
+                </div>
                 <div className="relative mt-1">
                   <Mail className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                   <input

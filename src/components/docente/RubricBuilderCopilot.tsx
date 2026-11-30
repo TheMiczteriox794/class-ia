@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   Sparkles,
   Plus,
@@ -13,7 +13,10 @@ import {
   ArrowRight,
   Loader2,
   BrainCircuit,
+  Library,
+  BookmarkPlus,
 } from 'lucide-react';
+import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import type {
   RubricCriterionInput,
   RubricCopilotResponse,
@@ -75,6 +78,79 @@ export function RubricBuilderCopilot({
   const [copilotAudit, setCopilotAudit] =
     useState<RubricCopilotResponse | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [bankMsg, setBankMsg] = useState<string | null>(null);
+  const [savedTemplates, setSavedTemplates] = useState<
+    Array<{ id: string; title: string; criteria: RubricCriterionInput[] }>
+  >([]);
+  const supabase = createSupabaseBrowserClient();
+
+  useEffect(() => {
+    async function fetchBankTemplates() {
+      const { data } = await supabase
+        .from('rubric_templates')
+        .select('id, title, criteria')
+        .order('created_at', { ascending: false })
+        .limit(20);
+      if (data) {
+        setSavedTemplates(
+          data as Array<{
+            id: string;
+            title: string;
+            criteria: RubricCriterionInput[];
+          }>
+        );
+      }
+    }
+    fetchBankTemplates();
+  }, [supabase]);
+
+  const handleSaveToBank = async () => {
+    setErrorMsg(null);
+    setBankMsg(null);
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (!user) return;
+
+    const tplTitle =
+      assignmentTitle.trim() || `Plantilla ${courseTitle} (U${unitNumber})`;
+    const { data, error } = await supabase
+      .from('rubric_templates')
+      .insert({
+        teacher_id: user.id,
+        title: tplTitle,
+        category: courseTitle || 'Ingeniería y Programación',
+        description: assignmentDescription || null,
+        criteria,
+        is_shared_institutional: true,
+      })
+      .select('id, title, criteria')
+      .single();
+
+    if (!error && data) {
+      setSavedTemplates((prev) => [
+        data as {
+          id: string;
+          title: string;
+          criteria: RubricCriterionInput[];
+        },
+        ...prev,
+      ]);
+      setBankMsg(`¡Rúbrica "${tplTitle}" guardada en tu Banco Reutilizable!`);
+    }
+  };
+
+  const handleImportTemplate = (templateId: string) => {
+    const found = savedTemplates.find((t) => t.id === templateId);
+    if (!found || !Array.isArray(found.criteria)) return;
+    setCriteria(
+      found.criteria.map((c, idx) => ({
+        ...c,
+        id: `tpl-${Date.now()}-${idx}`,
+      }))
+    );
+    setBankMsg(`Plantilla "${found.title}" importada con éxito.`);
+  };
 
   // Cálculo reactivo del porcentaje total
   const totalWeight = useMemo(() => {
@@ -356,6 +432,51 @@ export function RubricBuilderCopilot({
             <span>{errorMsg}</span>
           </div>
         )}
+
+        {bankMsg && (
+          <div className="mt-4 flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-bold text-emerald-800">
+            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+            <span>{bankMsg}</span>
+          </div>
+        )}
+
+        {/* Barra de Integración con el Banco Reutilizable de Rúbricas */}
+        <div className="mt-4 flex flex-col gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-2 text-xs font-bold text-slate-700">
+            <Library className="h-4 w-4 text-indigo-600" />
+            <span>Banco Reutilizable de Rúbricas:</span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {savedTemplates.length > 0 && (
+              <select
+                defaultValue=""
+                onChange={(e) => {
+                  if (e.target.value) handleImportTemplate(e.target.value);
+                }}
+                className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800"
+              >
+                <option value="" disabled>
+                  Importar plantilla guardada ({savedTemplates.length})...
+                </option>
+                {savedTemplates.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.title}
+                  </option>
+                ))}
+              </select>
+            )}
+
+            <button
+              type="button"
+              onClick={handleSaveToBank}
+              className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-white px-3 py-1.5 text-xs font-bold text-indigo-700 hover:bg-indigo-50"
+            >
+              <BookmarkPlus className="h-3.5 w-3.5" />
+              Guardar en mi Banco
+            </button>
+          </div>
+        </div>
 
         {/* Lista de Criterios (Tarjetas Responsivas en Móvil / Tabla Estructurada en Desktop) */}
         <div className="mt-6 space-y-4">

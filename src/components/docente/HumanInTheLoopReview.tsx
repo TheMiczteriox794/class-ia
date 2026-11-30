@@ -1,0 +1,1227 @@
+'use client';
+
+import React, { useState, useMemo } from 'react';
+import {
+  ShieldAlert,
+  ShieldCheck,
+  AlertTriangle,
+  Users,
+  FileText,
+  Download,
+  MessageSquareQuote,
+  CheckCircle2,
+  Send,
+  RefreshCw,
+  Loader2,
+  Activity,
+  HelpCircle,
+  Printer,
+  Scale,
+  Code2,
+  Eye,
+} from 'lucide-react';
+import { createSupabaseBrowserClient } from '@/lib/supabase/client';
+import { AcademicMarkdownViewer } from '@/components/docente/AcademicMarkdownViewer';
+import type { SubmissionFileAttachment } from '@/lib/files/extractText';
+import type { CognitiveTelemetryData } from '@/components/alumno/TelemetryEditor';
+
+export interface EditableCriterionEvaluation {
+  criterion_id: string;
+  criterion_title: string;
+  weight_percentage: number;
+  score_0_to_100: number;
+  teacher_score: number;
+  weighted_points: number;
+  evidence_quote: string;
+  detailed_feedback: string;
+  teacher_comment: string;
+}
+
+export interface OralDefenseQuestionItem {
+  question_number: number;
+  question: string;
+  reference_excerpt: string;
+  why_it_verifies_authorship: string;
+  expected_mastery_answer: string;
+  defended?: boolean;
+  defended_successfully?: boolean;
+}
+
+export interface PeerSimilarityMatchItem {
+  id: string;
+  similarity_percentage: number;
+  flagged_for_collusion: boolean;
+  peer_name: string;
+  peer_submission_id: string;
+}
+
+interface HumanInTheLoopReviewProps {
+  courseTitle?: string;
+  assignmentTitle?: string;
+  submission: {
+    id: string;
+    status: string;
+    content_text: string;
+    submitted_at: string | null;
+    file_attachments: SubmissionFileAttachment[];
+    telemetry: CognitiveTelemetryData;
+    student_name: string;
+    student_email: string;
+  };
+  evaluation: {
+    id: string;
+    max_peer_similarity_pct: number;
+    integrity_risk: 'bajo' | 'medio' | 'alto';
+    integrity_justification: string;
+    stylistic_audit: {
+      coherence_score?: number;
+      technical_depth?: string;
+      telemetry_correlation?: string;
+      observed_signals?: string[];
+      requires_oral_defense?: boolean;
+      telemetry_penalty_applied?: boolean;
+      total_pasted_chars?: number;
+    };
+    ai_suggested_score: number;
+    final_score: number | null;
+    criterion_evaluations: EditableCriterionEvaluation[];
+    oral_defense_questions: OralDefenseQuestionItem[];
+    teacher_general_feedback: string | null;
+    is_published_to_student: boolean;
+  } | null;
+  peerMatches: PeerSimilarityMatchItem[];
+  onRefreshEvaluation?: () => Promise<void>;
+}
+
+export function HumanInTheLoopReview({
+  courseTitle = 'Materia Universitaria',
+  assignmentTitle = 'Evaluación Académica',
+  submission,
+  evaluation,
+  peerMatches,
+  onRefreshEvaluation,
+}: HumanInTheLoopReviewProps) {
+  const supabase = createSupabaseBrowserClient();
+
+  const [mobileTab, setMobileTab] = useState<'submission' | 'audit'>('audit');
+  const [rawViewMode, setRawViewMode] = useState(false);
+
+  const [criteriaList, setCriteriaList] = useState<
+    EditableCriterionEvaluation[]
+  >(evaluation?.criterion_evaluations || []);
+
+  const [oralQuestions, setOralQuestions] = useState<OralDefenseQuestionItem[]>(
+    (evaluation?.oral_defense_questions || []).map((q) => ({
+      ...q,
+      defended: Boolean(q.defended ?? q.defended_successfully),
+      defended_successfully: Boolean(q.defended ?? q.defended_successfully),
+    }))
+  );
+
+  const [generalFeedback, setGeneralFeedback] = useState<string>(
+    evaluation?.teacher_general_feedback || ''
+  );
+
+  const [oralAdjustmentPoints, setOralAdjustmentPoints] = useState<number>(0);
+  const [savingDefenseIdx, setSavingDefenseIdx] = useState<number | null>(null);
+  const [isPublishing, setIsPublishing] = useState(false);
+  const [isReevaluating, setIsReevaluating] = useState(false);
+  const [evalProgressStage, setEvalProgressStage] = useState<
+    null | { step: 1 | 2 | 3; label: string }
+  >(null);
+  const [isPublished, setIsPublished] = useState<boolean>(
+    evaluation?.is_published_to_student || false
+  );
+  const [bannerMessage, setBannerMessage] = useState<string | null>(null);
+
+  // Detectar si la telemetría o la IA marcaron la entrega como "Condicionada a defensa oral"
+  const totalPastedChars = useMemo(() => {
+    return (submission.telemetry?.massive_paste_alerts || []).reduce(
+      (acc, a) => acc + (Number(a.char_count) || 0),
+      0
+    );
+  }, [submission.telemetry?.massive_paste_alerts]);
+
+  const isBlindDelegationTelemetry =
+    (submission.telemetry?.active_editing_seconds || 0) < 45 &&
+    (submission.telemetry?.paste_events_count || 0) >= 1 &&
+    (totalPastedChars > 1000 || (submission.content_text || '').length > 1000);
+
+  const requiresOralDefense =
+    Boolean(evaluation?.stylistic_audit?.requires_oral_defense) ||
+    isBlindDelegationTelemetry ||
+    evaluation?.integrity_risk === 'alto';
+
+  // Contador vivo de preguntas de defensa oral aprobadas
+  const defendedCount = useMemo(() => {
+    return oralQuestions.filter(
+      (q) => Boolean(q.defended ?? q.defended_successfully)
+    ).length;
+  }, [oralQuestions]);
+
+  // Calificación final ponderada + ajuste por defensa oral
+  const calculatedFinalScore = useMemo(() => {
+    if (criteriaList.length === 0) return evaluation?.final_score || 0;
+    const rubricWeightedTotal = criteriaList.reduce((acc, item) => {
+      const score = Number(item.teacher_score ?? item.score_0_to_100) || 0;
+      const weight = Number(item.weight_percentage) || 0;
+      return acc + (score * weight) / 100;
+    }, 0);
+    const adjusted = Math.max(
+      0,
+      Math.min(100, rubricWeightedTotal + oralAdjustmentPoints)
+    );
+    return Number(adjusted.toFixed(2));
+  }, [criteriaList, evaluation?.final_score, oralAdjustmentPoints]);
+
+  const handleCriterionScoreChange = (index: number, newScore: number) => {
+    const clamped = Math.max(0, Math.min(100, newScore));
+    setCriteriaList((prev) =>
+      prev.map((item, idx) =>
+        idx === index
+          ? {
+              ...item,
+              teacher_score: clamped,
+              weighted_points: Number(
+                ((clamped * item.weight_percentage) / 100).toFixed(2)
+              ),
+            }
+          : item
+      )
+    );
+  };
+
+  const handleCriterionCommentChange = (index: number, newComment: string) => {
+    setCriteriaList((prev) =>
+      prev.map((item, idx) =>
+        idx === index ? { ...item, teacher_comment: newComment } : item
+      )
+    );
+  };
+
+  // Guardar inmediatamente el estado `defended: boolean` en el JSON de `ai_evaluations`
+  const handleToggleOralDefense = async (index: number) => {
+    const nextQuestions = oralQuestions.map((q, idx) => {
+      if (idx !== index) return q;
+      const nextState = !Boolean(q.defended ?? q.defended_successfully);
+      return {
+        ...q,
+        defended: nextState,
+        defended_successfully: nextState,
+      };
+    });
+
+    setOralQuestions(nextQuestions);
+
+    if (!evaluation?.id) return;
+    setSavingDefenseIdx(index);
+    try {
+      await supabase
+        .from('ai_evaluations')
+        .update({
+          oral_defense_questions: nextQuestions,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', evaluation.id);
+    } finally {
+      setSavingDefenseIdx(null);
+    }
+  };
+
+  // Botón rápido: Aplicar ajuste de calificación según resultado de Defensa Oral (X / 3)
+  const handleApplyOralDefenseAdjustment = async () => {
+    const totalQuestions = oralQuestions.length || 3;
+    let delta = 0;
+    let defenseNote = '';
+
+    if (defendedCount === totalQuestions) {
+      // 3/3 defendidas: si había penalización por telemetría, bonifica/restaura +10 pts
+      delta = requiresOralDefense ? 10 : 5;
+      defenseNote = `[Defensa Oral Aprobada (${defendedCount}/${totalQuestions})]: El alumno sustentó satisfactoriamente sus decisiones técnicas en clase (+${delta} pts).`;
+    } else if (defendedCount === 2) {
+      delta = 0;
+      defenseNote = `[Defensa Oral Parcial (${defendedCount}/${totalQuestions})]: El alumno respondió correctamente 2 de 3 preguntas técnicas; se mantiene la nota ponderada.`;
+    } else if (defendedCount === 1) {
+      delta = -15;
+      defenseNote = `[Defensa Oral Insuficiente (${defendedCount}/${totalQuestions})]: El alumno solo pudo justificar 1 de 3 preguntas sobre su propia entrega (${delta} pts).`;
+    } else {
+      delta = -30;
+      defenseNote = `[Defensa Oral No Acreditada (0/${totalQuestions})]: El alumno no logró explicar las decisiones ni fragmentos de su entrega (${delta} pts).`;
+    }
+
+    setOralAdjustmentPoints(delta);
+
+    const updatedFeedback = generalFeedback.includes('[Defensa Oral')
+      ? generalFeedback.replace(/\[Defensa Oral[^\n]*/g, defenseNote)
+      : `${generalFeedback ? generalFeedback.trim() + '\n\n' : ''}${defenseNote}`;
+
+    setGeneralFeedback(updatedFeedback);
+
+    if (evaluation?.id) {
+      const newFinal = Math.max(
+        0,
+        Math.min(
+          100,
+          Number(
+            (
+              criteriaList.reduce(
+                (acc, item) =>
+                  acc +
+                  ((Number(item.teacher_score ?? item.score_0_to_100) || 0) *
+                    (Number(item.weight_percentage) || 0)) /
+                    100,
+                0
+              ) + delta
+            ).toFixed(2)
+          )
+        )
+      );
+
+      await supabase
+        .from('ai_evaluations')
+        .update({
+          final_score: newFinal,
+          oral_defense_questions: oralQuestions,
+          teacher_general_feedback: updatedFeedback,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', evaluation.id);
+
+      setBannerMessage(
+        `Ajuste por Defensa Oral aplicado (${defendedCount}/${totalQuestions} aprobadas -> ${
+          delta >= 0 ? `+${delta}` : delta
+        } pts). Nueva nota: ${newFinal}/100.`
+      );
+    }
+  };
+
+  const handleDownloadFile = async (attachment: SubmissionFileAttachment) => {
+    const { data } = await supabase.storage
+      .from('submissions')
+      .createSignedUrl(attachment.storage_path, 300);
+
+    if (data?.signedUrl) {
+      window.open(data.signedUrl, '_blank');
+    }
+  };
+
+  const handleRunOrRepeatAiEvaluation = async () => {
+    setIsReevaluating(true);
+    setBannerMessage(null);
+    setEvalProgressStage({
+      step: 1,
+      label: '1/3 Preparando entrega y archivos adjuntos...',
+    });
+
+    const stageTimer = setTimeout(() => {
+      setEvalProgressStage({
+        step: 2,
+        label:
+          '2/3 Analizando trazabilidad, similitud (pgvector) y rúbrica con Gemini en paralelo...',
+      });
+    }, 600);
+
+    try {
+      const resp = await fetch('/api/ai/evaluate-submission', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          submissionId: submission.id,
+          forceReevaluate: true,
+        }),
+      });
+
+      clearTimeout(stageTimer);
+      const data = await resp.json();
+      if (!resp.ok) {
+        throw new Error(data.error || 'No se pudo ejecutar la evaluación IA.');
+      }
+
+      setEvalProgressStage({
+        step: 3,
+        label: '3/3 ¡Listo! Sincronizando resultados en el panel docente...',
+      });
+
+      await onRefreshEvaluation?.();
+      setBannerMessage(
+        'Evaluación asistida por IA actualizada correctamente.'
+      );
+    } catch (err) {
+      clearTimeout(stageTimer);
+      setEvalProgressStage(null);
+      setBannerMessage(
+        err instanceof Error ? err.message : 'Error al re-evaluar.'
+      );
+    } finally {
+      setIsReevaluating(false);
+      setTimeout(() => setEvalProgressStage(null), 1800);
+    }
+  };
+
+  const handlePublishFinalGrade = async () => {
+    if (!evaluation) return;
+    setIsPublishing(true);
+    setBannerMessage(null);
+
+    try {
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+
+      const { error: updateErr } = await supabase
+        .from('ai_evaluations')
+        .update({
+          final_score: calculatedFinalScore,
+          criterion_evaluations: criteriaList,
+          oral_defense_questions: oralQuestions,
+          teacher_general_feedback: generalFeedback,
+          reviewed_by: user?.id || null,
+          reviewed_at: new Date().toISOString(),
+          is_published_to_student: true,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', evaluation.id);
+
+      if (updateErr) throw updateErr;
+
+      await supabase
+        .from('submissions')
+        .update({ status: 'publicado' })
+        .eq('id', submission.id);
+
+      setIsPublished(true);
+      setBannerMessage(
+        `¡Calificación final (${calculatedFinalScore}/100) publicada exitosamente al alumno!`
+      );
+    } catch (err) {
+      setBannerMessage(
+        err instanceof Error
+          ? err.message
+          : 'Error al publicar la calificación.'
+      );
+    } finally {
+      setIsPublishing(false);
+    }
+  };
+
+  const handleExportPdfReport = () => {
+    window.print();
+  };
+
+  const activeSeconds = submission.telemetry?.active_editing_seconds || 0;
+  const activeMinutes = Math.floor(activeSeconds / 60);
+  const activeRemSeconds = activeSeconds % 60;
+
+  return (
+    <div className="space-y-5">
+      {/* ====================================================================
+          VISTA INTERACTIVA EN PANTALLA (Oculta al imprimir con print:hidden)
+      ==================================================================== */}
+      <div className="space-y-5 print:hidden">
+        {/* Cabecera del Panel Human-in-the-Loop */}
+        <div className="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-bold uppercase tracking-wider text-indigo-600">
+                Revisión Docente (Human-in-the-Loop)
+              </span>
+              {requiresOralDefense && (
+                <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-100 px-3 py-0.5 text-xs font-extrabold text-amber-900">
+                  <AlertTriangle className="h-3.5 w-3.5 text-amber-700" />
+                  Calificación condicionada a defensa oral
+                </span>
+              )}
+            </div>
+            <h1 className="mt-1 text-xl font-bold text-slate-900">
+              {submission.student_name}
+            </h1>
+            <p className="text-xs text-slate-500">
+              {submission.student_email} • Entregado:{' '}
+              {submission.submitted_at
+                ? new Date(submission.submitted_at).toLocaleString()
+                : 'En borrador'}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={isReevaluating}
+              onClick={handleRunOrRepeatAiEvaluation}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+            >
+              {isReevaluating ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <RefreshCw className="h-4 w-4" />
+              )}
+              {evaluation ? 'Re-ejecutar Pipeline IA' : 'Ejecutar Pipeline IA'}
+            </button>
+
+            {evaluation && (
+              <div
+                className={`rounded-xl border px-4 py-2 text-right ${
+                  requiresOralDefense
+                    ? 'border-amber-300 bg-amber-50'
+                    : 'border-indigo-100 bg-indigo-50'
+                }`}
+              >
+                <span
+                  className={`block text-[10px] font-bold uppercase ${
+                    requiresOralDefense ? 'text-amber-800' : 'text-indigo-600'
+                  }`}
+                >
+                  Sugerido IA: {evaluation.ai_suggested_score}/100
+                  {requiresOralDefense ? ' (Condicionada)' : ''}
+                </span>
+                <span className="text-base font-extrabold text-slate-900">
+                  Nota Docente: {calculatedFinalScore} / 100
+                </span>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {evalProgressStage && (
+          <div className="rounded-xl border border-indigo-200 bg-indigo-50/90 p-4 shadow-sm">
+            <div className="flex items-center justify-between text-xs font-bold text-indigo-950">
+              <span className="inline-flex items-center gap-2">
+                {evalProgressStage.step < 3 ? (
+                  <Loader2 className="h-4 w-4 animate-spin text-indigo-600" />
+                ) : (
+                  <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                )}
+                {evalProgressStage.label}
+              </span>
+              <span className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-extrabold text-indigo-700 shadow-sm">
+                Etapa {evalProgressStage.step}/3
+              </span>
+            </div>
+            <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-indigo-200/70">
+              <div
+                className="h-full rounded-full bg-indigo-600 transition-all duration-500"
+                style={{ width: `${(evalProgressStage.step / 3) * 100}%` }}
+              />
+            </div>
+          </div>
+        )}
+
+        {bannerMessage && (
+          <div className="rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-3 text-xs font-semibold text-indigo-900">
+            {bannerMessage}
+          </div>
+        )}
+
+        {/* Selector de Pestañas en Móvil (Mobile-First) */}
+        <div className="grid grid-cols-2 gap-2 rounded-xl bg-slate-200/70 p-1 lg:hidden">
+          <button
+            type="button"
+            onClick={() => setMobileTab('submission')}
+            className={`rounded-lg py-2 text-xs font-bold ${
+              mobileTab === 'submission'
+                ? 'bg-white text-slate-900 shadow-sm'
+                : 'text-slate-600'
+            }`}
+          >
+            1. Entrega y Archivos
+          </button>
+          <button
+            type="button"
+            onClick={() => setMobileTab('audit')}
+            className={`rounded-lg py-2 text-xs font-bold ${
+              mobileTab === 'audit'
+                ? 'bg-white text-indigo-700 shadow-sm'
+                : 'text-slate-600'
+            }`}
+          >
+            2. Auditoría IA y Rúbrica
+          </button>
+        </div>
+
+        {/* Vista Dividida: Izquierda (Entrega) / Derecha (Auditoría IA + Rúbrica + Defensa Oral) */}
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+          {/* ================================================================
+              COLUMNA IZQUIERDA: CONTENIDO ENTREGADO (MARKDOWN / CÓDIGO) Y ARCHIVOS
+          ================================================================ */}
+          <div
+            className={`space-y-4 lg:col-span-5 ${
+              mobileTab === 'audit' ? 'hidden lg:block' : 'block'
+            }`}
+          >
+            {/* Archivos Adjuntos */}
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+              <h2 className="text-sm font-bold text-slate-900">
+                Archivos Adjuntos ({submission.file_attachments?.length || 0})
+              </h2>
+
+              {!submission.file_attachments ||
+              submission.file_attachments.length === 0 ? (
+                <p className="mt-2 text-xs text-slate-400">
+                  El alumno no adjuntó archivos externos.
+                </p>
+              ) : (
+                <div className="mt-3 divide-y divide-slate-100 rounded-xl border border-slate-200">
+                  {submission.file_attachments.map((att, idx) => (
+                    <div
+                      key={idx}
+                      className="flex items-center justify-between p-3 text-xs"
+                    >
+                      <div className="flex items-center gap-2 truncate">
+                        <FileText className="h-4 w-4 shrink-0 text-indigo-600" />
+                        <span className="truncate font-semibold text-slate-800">
+                          {att.name}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleDownloadFile(att)}
+                        className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-2.5 py-1 font-semibold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700"
+                      >
+                        <Download className="h-3.5 w-3.5" />
+                        Abrir
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Contenido del Editor Integrado con Renderizador Académico de Markdown y Código */}
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+              <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
+                <h2 className="text-sm font-bold text-slate-900">
+                  Contenido Redactado en el Editor Integrado
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setRawViewMode((prev) => !prev)}
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100"
+                >
+                  {rawViewMode ? (
+                    <>
+                      <Eye className="h-3.5 w-3.5 text-indigo-600" />
+                      Vista Académica
+                    </>
+                  ) : (
+                    <>
+                      <Code2 className="h-3.5 w-3.5 text-slate-500" />
+                      Texto Raw
+                    </>
+                  )}
+                </button>
+              </div>
+
+              <div className="mt-3 max-h-[680px] overflow-y-auto rounded-xl border border-slate-100 bg-slate-50/50 p-4">
+                {rawViewMode ? (
+                  <pre className="whitespace-pre-wrap font-mono text-xs leading-relaxed text-slate-800">
+                    {submission.content_text ||
+                      '(Sin texto en el editor integrado)'}
+                  </pre>
+                ) : (
+                  <AcademicMarkdownViewer content={submission.content_text} />
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* ================================================================
+              COLUMNA DERECHA: AUDITORÍA IA, RÚBRICA Y DEFENSA ORAL FUNCIONAL
+          ================================================================ */}
+          <div
+            className={`space-y-5 lg:col-span-7 ${
+              mobileTab === 'submission' ? 'hidden lg:block' : 'block'
+            }`}
+          >
+            {!evaluation ? (
+              <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center">
+                <p className="text-sm font-bold text-slate-800">
+                  Esta entrega aún no tiene evaluación generada por IA
+                </p>
+                <p className="mt-1 text-xs text-slate-500">
+                  Haz clic en &ldquo;Ejecutar Pipeline IA&rdquo; arriba para correr los Pasos A, B, C y D.
+                </p>
+              </div>
+            ) : (
+              <>
+                {/* 1. PASO A y PASO B: Semáforo de Integridad + Telemetría + Similitud */}
+                <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+                    <div className="flex items-center gap-2">
+                      {evaluation.integrity_risk === 'bajo' &&
+                      !requiresOralDefense ? (
+                        <ShieldCheck className="h-5 w-5 text-emerald-600" />
+                      ) : evaluation.integrity_risk === 'medio' &&
+                        !isBlindDelegationTelemetry ? (
+                        <AlertTriangle className="h-5 w-5 text-amber-600" />
+                      ) : (
+                        <ShieldAlert className="h-5 w-5 text-rose-600" />
+                      )}
+                      <h2 className="text-sm font-bold text-slate-900">
+                        Auditoría de Integridad Cognitiva y Telemetría
+                      </h2>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {requiresOralDefense && (
+                        <span className="rounded-full bg-rose-600 px-3 py-1 text-[11px] font-extrabold uppercase text-white">
+                          Condicionada a Defensa Oral
+                        </span>
+                      )}
+                      <span
+                        className={`rounded-full px-3 py-1 text-xs font-extrabold uppercase ${
+                          evaluation.integrity_risk === 'bajo'
+                            ? 'bg-emerald-100 text-emerald-800'
+                            : evaluation.integrity_risk === 'medio'
+                            ? 'bg-amber-100 text-amber-800'
+                            : 'bg-rose-100 text-rose-800'
+                        }`}
+                      >
+                        Riesgo: {evaluation.integrity_risk}
+                      </span>
+                    </div>
+                  </div>
+
+                  {isBlindDelegationTelemetry && (
+                    <div className="mt-3 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs font-semibold text-rose-900">
+                      Alerta de Acoplamiento de Telemetría: Se detectó un tiempo activo menor a 45 segundos ({activeSeconds}s) con inserción de bloque masivo (&gt;1,000 caracteres). Se aplicó penalización en criterios de proceso y la nota queda condicionada a defensa oral.
+                    </div>
+                  )}
+
+                  <p className="mt-3 text-xs leading-relaxed text-slate-700">
+                    <strong>Justificación Forense-Pedagógica:</strong>{' '}
+                    {evaluation.integrity_justification}
+                  </p>
+
+                  {/* Métricas de Telemetría del Editor */}
+                  <div className="mt-4 grid grid-cols-1 gap-3 rounded-xl bg-slate-50 p-3.5 sm:grid-cols-3">
+                    <div>
+                      <span className="flex items-center gap-1 text-[11px] font-semibold text-slate-500">
+                        <Activity className="h-3.5 w-3.5 text-indigo-600" />
+                        Tiempo Activo de Edición
+                      </span>
+                      <p className="mt-0.5 text-sm font-bold text-slate-900">
+                        {activeMinutes}m {activeRemSeconds}s (
+                        {submission.telemetry?.keystroke_count || 0} teclas)
+                      </p>
+                    </div>
+
+                    <div>
+                      <span className="text-[11px] font-semibold text-slate-500">
+                        Pegados Masivos (&gt;250 chars)
+                      </span>
+                      <p className="mt-0.5 text-sm font-bold text-amber-700">
+                        {submission.telemetry?.massive_paste_alerts?.length || 0}{' '}
+                        alertas ({totalPastedChars} chars pegados)
+                      </p>
+                    </div>
+
+                    <div>
+                      <span className="text-[11px] font-semibold text-slate-500">
+                        Coherencia Estilística
+                      </span>
+                      <p className="mt-0.5 text-sm font-bold text-indigo-700">
+                        {evaluation.stylistic_audit?.coherence_score ?? 85} / 100
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Detalle de Bloques Masivos Pegados */}
+                  {submission.telemetry?.massive_paste_alerts?.length > 0 && (
+                    <div className="mt-3 space-y-1.5 rounded-xl border border-amber-200 bg-amber-50/60 p-3">
+                      <span className="text-[11px] font-bold uppercase text-amber-900">
+                        Fragmentos de Pegado Masivo Registrados:
+                      </span>
+                      {submission.telemetry.massive_paste_alerts.map(
+                        (alert, i) => (
+                          <p
+                            key={i}
+                            className="font-mono text-[11px] text-amber-950"
+                          >
+                            • [{alert.char_count} chars]: &ldquo;
+                            {alert.snippet_preview}...&rdquo;
+                          </p>
+                        )
+                      )}
+                    </div>
+                  )}
+
+                  {/* Alerta de Similitud entre Compañeros (Paso A) */}
+                  <div className="mt-4 rounded-xl border border-slate-200 p-3.5">
+                    <div className="flex items-center justify-between">
+                      <span className="flex items-center gap-1.5 text-xs font-bold text-slate-800">
+                        <Users className="h-4 w-4 text-indigo-600" />
+                        Similitud Interna con Compañeros (Embeddings Vectoriales)
+                      </span>
+                      <span
+                        className={`rounded-md px-2.5 py-0.5 text-xs font-extrabold ${
+                          evaluation.max_peer_similarity_pct >= 80
+                            ? 'bg-rose-100 text-rose-800'
+                            : evaluation.max_peer_similarity_pct >= 60
+                            ? 'bg-amber-100 text-amber-800'
+                            : 'bg-emerald-100 text-emerald-800'
+                        }`}
+                      >
+                        Máx: {evaluation.max_peer_similarity_pct}%
+                      </span>
+                    </div>
+
+                    {peerMatches.length > 0 ? (
+                      <div className="mt-2 space-y-1.5">
+                        {peerMatches.map((m) => (
+                          <div
+                            key={m.id}
+                            className="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-1.5 text-xs"
+                          >
+                            <span className="font-semibold text-slate-800">
+                              Compañero: {m.peer_name}
+                            </span>
+                            <span
+                              className={`font-bold ${
+                                m.flagged_for_collusion
+                                  ? 'text-rose-700'
+                                  : 'text-slate-600'
+                              }`}
+                            >
+                              {m.similarity_percentage}% de similitud
+                              {m.flagged_for_collusion
+                                ? ' (¡Alerta Colusión!)'
+                                : ''}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="mt-1.5 text-xs text-slate-500">
+                        No se detectaron entregas de compañeros con similitud riesgosa.
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                {/* 2. PASO C: Desglose por Criterio de Rúbrica (Editable por el Docente) */}
+                <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                  <h2 className="text-sm font-bold text-slate-900">
+                    Evaluación por Rúbrica (Editable por Criterio)
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    Ajusta cualquier puntaje o retroalimentación; la nota ponderada total se recalcula automáticamente.
+                  </p>
+
+                  <div className="mt-4 space-y-4">
+                    {criteriaList.map((crit, idx) => (
+                      <div
+                        key={crit.criterion_id || idx}
+                        className="rounded-xl border border-slate-200 bg-slate-50/50 p-4"
+                      >
+                        <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
+                          <div>
+                            <span className="text-sm font-bold text-slate-900">
+                              {crit.criterion_title}
+                            </span>
+                            <span className="ml-2 rounded bg-indigo-100 px-2 py-0.5 text-xs font-bold text-indigo-800">
+                              Peso: {crit.weight_percentage}%
+                            </span>
+                          </div>
+
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs text-slate-500">
+                              IA sugirió: {crit.score_0_to_100}/100
+                            </span>
+                            <label className="text-xs font-bold text-slate-700">
+                              Puntaje Docente:
+                            </label>
+                            <input
+                              type="number"
+                              min={0}
+                              max={100}
+                              value={crit.teacher_score ?? crit.score_0_to_100}
+                              onChange={(e) =>
+                                handleCriterionScoreChange(
+                                  idx,
+                                  Number(e.target.value)
+                                )
+                              }
+                              className="w-20 rounded-lg border border-indigo-300 bg-white px-2.5 py-1 text-center text-sm font-extrabold text-indigo-700 focus:border-indigo-500 focus:outline-none"
+                            />
+                          </div>
+                        </div>
+
+                        {crit.evidence_quote && (
+                          <div className="mt-2.5 flex items-start gap-2 rounded-lg border border-slate-200 bg-white p-2.5 text-xs text-slate-600">
+                            <MessageSquareQuote className="mt-0.5 h-4 w-4 shrink-0 text-indigo-500" />
+                            <div>
+                              <strong className="text-slate-800">
+                                Cita de Evidencia en la Entrega:
+                              </strong>{' '}
+                              &ldquo;{crit.evidence_quote}&rdquo;
+                            </div>
+                          </div>
+                        )}
+
+                        <div className="mt-3">
+                          <label className="block text-[11px] font-bold uppercase text-slate-500">
+                            Retroalimentación para el Alumno en este Criterio
+                          </label>
+                          <textarea
+                            rows={2}
+                            value={
+                              crit.teacher_comment ?? crit.detailed_feedback
+                            }
+                            onChange={(e) =>
+                              handleCriterionCommentChange(idx, e.target.value)
+                            }
+                            className="mt-1 w-full rounded-lg border border-slate-200 bg-white p-2.5 text-xs text-slate-800 focus:border-indigo-500 focus:outline-none"
+                          />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* 3. PASO D: 3 Preguntas Personalizadas de Defensa Oral + Contador Vivo + Ajuste Rápido */}
+                <div className="rounded-2xl border border-indigo-200 bg-white p-5 shadow-sm">
+                  <div className="flex flex-col gap-3 border-b border-slate-100 pb-4 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="flex items-center gap-2">
+                      <HelpCircle className="h-5 w-5 text-indigo-600" />
+                      <div>
+                        <h2 className="text-sm font-bold text-slate-900">
+                          Generador de Defensa Oral (3 Preguntas Personalizadas)
+                        </h2>
+                        <p className="text-xs text-slate-500">
+                          Marca cada pregunta defendida en clase y aplica el ajuste directo a la calificación.
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Contador vivo de preguntas aprobadas */}
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span
+                        className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-extrabold ${
+                          defendedCount === 3
+                            ? 'bg-emerald-100 text-emerald-800'
+                            : defendedCount >= 1
+                            ? 'bg-amber-100 text-amber-800'
+                            : 'bg-rose-100 text-rose-800'
+                        }`}
+                      >
+                        <CheckCircle2 className="h-4 w-4" />
+                        Defensa Oral: {defendedCount} / {oralQuestions.length || 3}{' '}
+                        preguntas aprobadas
+                      </span>
+
+                      <button
+                        type="button"
+                        onClick={handleApplyOralDefenseAdjustment}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-sm hover:bg-indigo-700"
+                      >
+                        <Scale className="h-3.5 w-3.5" />
+                        Aplicar ajuste por defensa oral
+                      </button>
+                    </div>
+                  </div>
+
+                  {oralAdjustmentPoints !== 0 && (
+                    <div className="mt-3 flex items-center justify-between rounded-xl border border-indigo-200 bg-indigo-50/70 px-3.5 py-2 text-xs font-bold text-indigo-900">
+                      <span>
+                        Ajuste activo por Defensa Oral ({defendedCount}/
+                        {oralQuestions.length || 3} preguntas aprobadas):{' '}
+                        {oralAdjustmentPoints > 0
+                          ? `+${oralAdjustmentPoints} puntos`
+                          : `${oralAdjustmentPoints} puntos`}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setOralAdjustmentPoints(0)}
+                        className="text-[11px] font-semibold text-indigo-600 underline hover:text-indigo-800"
+                      >
+                        Restablecer ajuste (0 pts)
+                      </button>
+                    </div>
+                  )}
+
+                  <div className="mt-4 space-y-3">
+                    {oralQuestions.map((q, idx) => {
+                      const isDefended = Boolean(
+                        q.defended ?? q.defended_successfully
+                      );
+
+                      return (
+                        <div
+                          key={q.question_number || idx}
+                          className={`rounded-xl border p-4 transition ${
+                            isDefended
+                              ? 'border-emerald-300 bg-emerald-50/50'
+                              : 'border-slate-200 bg-slate-50/60'
+                          }`}
+                        >
+                          <div className="flex items-start justify-between gap-3">
+                            <p className="text-xs font-bold text-slate-900 sm:text-sm">
+                              Pregunta #{q.question_number}: {q.question}
+                            </p>
+
+                            <button
+                              type="button"
+                              disabled={savingDefenseIdx === idx}
+                              onClick={() => handleToggleOralDefense(idx)}
+                              className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+                                isDefended
+                                  ? 'bg-emerald-600 text-white shadow-sm'
+                                  : 'border border-slate-300 bg-white text-slate-700 hover:bg-indigo-50 hover:text-indigo-700'
+                              }`}
+                            >
+                              {savingDefenseIdx === idx ? (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              ) : (
+                                <CheckCircle2 className="h-3.5 w-3.5" />
+                              )}
+                              {isDefended
+                                ? 'Defendida con Éxito'
+                                : 'Marcar Defendida'}
+                            </button>
+                          </div>
+
+                          <p className="mt-2 text-xs text-slate-600">
+                            <strong>Fragmento de referencia:</strong> &ldquo;
+                            {q.reference_excerpt}&rdquo;
+                          </p>
+                          <p className="mt-1 text-xs text-indigo-900">
+                            <strong>Respuesta esperada de dominio real:</strong>{' '}
+                            {q.expected_mastery_answer}
+                          </p>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* 4. Comentario General, Exportación de Acta PDF y Publicación Final */}
+                <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-700">
+                    Comentario General del Docente
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={generalFeedback}
+                    onChange={(e) => setGeneralFeedback(e.target.value)}
+                    placeholder="Escribe una conclusión formativa general para el estudiante..."
+                    className="mt-2 w-full rounded-xl border border-slate-200 p-3 text-xs text-slate-800 focus:border-indigo-500 focus:outline-none sm:text-sm"
+                  />
+
+                  <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="text-xs text-slate-600">
+                      Estado actual:{' '}
+                      <span
+                        className={`font-bold ${
+                          isPublished ? 'text-emerald-700' : 'text-amber-700'
+                        }`}
+                      >
+                        {isPublished
+                          ? 'Publicado y visible para el alumno'
+                          : 'Oculto al alumno (En revisión docente)'}
+                      </span>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <button
+                        type="button"
+                        onClick={handleExportPdfReport}
+                        className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-bold text-slate-800 shadow-sm hover:bg-slate-50 sm:text-sm"
+                      >
+                        <Printer className="h-4 w-4 text-indigo-600" />
+                        Exportar Acta de Revisión
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={isPublishing}
+                        onClick={handlePublishFinalGrade}
+                        className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-50 sm:text-sm"
+                      >
+                        {isPublishing ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <Send className="h-4 w-4" />
+                        )}
+                        Publicar Calificación Final ({calculatedFinalScore}/100)
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* ====================================================================
+          ACTA OFICIAL DE EVALUACIÓN PARA IMPRESIÓN / PDF (@media print)
+      ==================================================================== */}
+      <div className="hidden rounded-none bg-white p-6 text-slate-900 print:block">
+        <div className="border-b-2 border-slate-900 pb-4">
+          <div className="flex items-start justify-between">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-widest text-indigo-700">
+                Class IA • Sistema Universitario de Evaluación y Trazabilidad Cognitiva
+              </p>
+              <h1 className="mt-1 text-xl font-extrabold text-slate-900">
+                ACTA OFICIAL DE REVISIÓN Y DEFENSA DE AUTORÍA
+              </h1>
+              <p className="mt-0.5 text-xs text-slate-600">
+                Materia: <strong>{courseTitle}</strong> • Asignación:{' '}
+                <strong>{assignmentTitle}</strong>
+              </p>
+            </div>
+            <div className="border border-slate-900 px-4 py-2 text-right">
+              <span className="block text-[10px] font-bold uppercase">
+                Calificación Final
+              </span>
+              <span className="text-2xl font-extrabold">
+                {calculatedFinalScore} / 100
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {/* Datos del Alumno y Resumen de Telemetría */}
+        <div className="mt-4 grid grid-cols-2 gap-4 border-b border-slate-300 pb-4 text-xs">
+          <div>
+            <p>
+              <strong>Alumno:</strong> {submission.student_name}
+            </p>
+            <p>
+              <strong>Correo Institucional:</strong> {submission.student_email}
+            </p>
+            <p>
+              <strong>Fecha de Entrega:</strong>{' '}
+              {submission.submitted_at
+                ? new Date(submission.submitted_at).toLocaleString()
+                : 'Sin fecha'}
+            </p>
+            <p>
+              <strong>Folio de Entrega:</strong> {submission.id}
+            </p>
+          </div>
+          <div>
+            <p>
+              <strong>Tiempo Activo en Editor:</strong> {activeMinutes}m{' '}
+              {activeRemSeconds}s ({submission.telemetry?.keystroke_count || 0}{' '}
+              pulsaciones)
+            </p>
+            <p>
+              <strong>Eventos de Pegado:</strong>{' '}
+              {submission.telemetry?.paste_events_count || 0} totales (
+              {submission.telemetry?.massive_paste_alerts?.length || 0} bloques
+              &gt;250 chars)
+            </p>
+            <p>
+              <strong>Similitud Semántica Máxima (pgvector):</strong>{' '}
+              {evaluation?.max_peer_similarity_pct ?? 0}%
+            </p>
+            <p>
+              <strong>Nivel de Riesgo / Condición:</strong>{' '}
+              <span className="uppercase font-bold">
+                {evaluation?.integrity_risk || 'N/A'}
+              </span>{' '}
+              {requiresOralDefense ? '(Condicionada a Defensa Oral)' : ''}
+            </p>
+          </div>
+        </div>
+
+        {/* Desglose por Criterio de Rúbrica */}
+        <div className="mt-4">
+          <h2 className="text-xs font-extrabold uppercase tracking-wider text-slate-900">
+            1. Desglose de Evaluación por Criterio de Rúbrica
+          </h2>
+          <table className="mt-2 w-full border-collapse border border-slate-300 text-left text-xs">
+            <thead>
+              <tr className="bg-slate-100">
+                <th className="border border-slate-300 px-2.5 py-1.5">
+                  Criterio
+                </th>
+                <th className="border border-slate-300 px-2.5 py-1.5">Peso</th>
+                <th className="border border-slate-300 px-2.5 py-1.5">
+                  Nota IA
+                </th>
+                <th className="border border-slate-300 px-2.5 py-1.5">
+                  Nota Docente
+                </th>
+                <th className="border border-slate-300 px-2.5 py-1.5">
+                  Observaciones y Evidencia
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {criteriaList.map((c, i) => (
+                <tr key={i}>
+                  <td className="border border-slate-300 px-2.5 py-1.5 font-bold">
+                    {c.criterion_title}
+                  </td>
+                  <td className="border border-slate-300 px-2.5 py-1.5">
+                    {c.weight_percentage}%
+                  </td>
+                  <td className="border border-slate-300 px-2.5 py-1.5">
+                    {c.score_0_to_100}/100
+                  </td>
+                  <td className="border border-slate-300 px-2.5 py-1.5 font-bold">
+                    {c.teacher_score ?? c.score_0_to_100}/100
+                  </td>
+                  <td className="border border-slate-300 px-2.5 py-1.5">
+                    {c.teacher_comment || c.detailed_feedback}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        {/* Registro de Preguntas de Defensa Oral */}
+        <div className="mt-4">
+          <h2 className="text-xs font-extrabold uppercase tracking-wider text-slate-900">
+            2. Verificación de Autoría mediante Defensa Oral ({defendedCount} /{' '}
+            {oralQuestions.length || 3} Aprobadas)
+          </h2>
+          <div className="mt-2 space-y-2 text-xs">
+            {oralQuestions.map((q, idx) => {
+              const isDef = Boolean(q.defended ?? q.defended_successfully);
+              return (
+                <div
+                  key={idx}
+                  className="rounded border border-slate-300 p-2.5"
+                >
+                  <div className="flex items-center justify-between font-bold">
+                    <span>
+                      Pregunta #{q.question_number}: {q.question}
+                    </span>
+                    <span>
+                      Estado: {isDef ? 'APROBADA EN AULA' : 'NO ACREDITADA / PENDIENTE'}
+                    </span>
+                  </div>
+                  <p className="mt-1 text-[11px] text-slate-700">
+                    Referencia en entrega: &ldquo;{q.reference_excerpt}&rdquo;
+                  </p>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Dictamen General y Firmas */}
+        <div className="mt-4 border-t border-slate-300 pt-3 text-xs">
+          <p>
+            <strong>Dictamen y Retroalimentación General del Docente:</strong>
+          </p>
+          <p className="mt-1 whitespace-pre-line">{generalFeedback}</p>
+        </div>
+
+        <div className="mt-12 grid grid-cols-2 gap-12 pt-6 text-center text-xs">
+          <div className="border-t border-slate-500 pt-2">
+            Firma del Docente Evaluador
+          </div>
+          <div className="border-t border-slate-500 pt-2">
+            Firma de Conformidad del Estudiante ({submission.student_name})
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

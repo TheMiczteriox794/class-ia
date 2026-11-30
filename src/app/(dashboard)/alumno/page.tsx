@@ -304,32 +304,56 @@ export default function AlumnoDashboardPage() {
         )}
       </div>
 
-      {/* Resumen de Actividad del Alumno */}
+      {/* Resumen de Actividad del Alumno (KPIs de Alto Contraste) */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-          <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
-            Materias Inscritas
-          </span>
-          <p className="mt-1.5 text-3xl font-extrabold text-slate-900">
+        <div className="rounded-2xl border border-slate-200 border-t-4 border-t-indigo-600 bg-white p-5 shadow-sm">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-extrabold uppercase tracking-wider text-slate-500">
+              Materias Inscritas
+            </span>
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
+              <BookOpen className="h-4 w-4" />
+            </span>
+          </div>
+          <p className="mt-2 text-3xl font-black text-slate-900">
             {courses.length}
           </p>
-        </div>
-
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-          <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
-            Tareas Pendientes
-          </span>
-          <p className="mt-1.5 text-3xl font-extrabold text-amber-700">
-            {pendingTasksCount}
+          <p className="mt-0.5 text-[11px] font-semibold text-slate-500">
+            Asignaturas TecNM / ITZ activas
           </p>
         </div>
 
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-          <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
-            Entregas Realizadas
-          </span>
-          <p className="mt-1.5 text-3xl font-extrabold text-emerald-700">
+        <div className="rounded-2xl border border-slate-200 border-t-4 border-t-amber-500 bg-white p-5 shadow-sm">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-extrabold uppercase tracking-wider text-slate-500">
+              Tareas Pendientes
+            </span>
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-50 text-amber-600">
+              <Clock className="h-4 w-4" />
+            </span>
+          </div>
+          <p className="mt-2 text-3xl font-black text-amber-700">
+            {pendingTasksCount}
+          </p>
+          <p className="mt-0.5 text-[11px] font-semibold text-slate-500">
+            Prácticas abiertas para entrega
+          </p>
+        </div>
+
+        <div className="rounded-2xl border border-slate-200 border-t-4 border-t-emerald-600 bg-white p-5 shadow-sm">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-extrabold uppercase tracking-wider text-slate-500">
+              Entregas Realizadas
+            </span>
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
+              <CheckCircle2 className="h-4 w-4" />
+            </span>
+          </div>
+          <p className="mt-2 text-3xl font-black text-emerald-700">
             {completedTasksCount}
+          </p>
+          <p className="mt-0.5 text-[11px] font-semibold text-slate-500">
+            Con trazabilidad y evaluación IA
           </p>
         </div>
       </div>

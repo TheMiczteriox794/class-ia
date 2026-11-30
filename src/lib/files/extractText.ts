@@ -1,4 +1,5 @@
 import { SupabaseClient } from '@supabase/supabase-js';
+import zlib from 'node:zlib';
 
 export interface SubmissionFileAttachment {
   name: string;
@@ -39,6 +40,62 @@ function getExtension(filename: string): string {
 }
 
 /**
+ * Extractor nativo de respaldo para archivos .docx (ZIP con word/document.xml)
+ * usando zlib de Node.js, por si mammoth falla o recibe un .docx con estructura no estándar.
+ */
+function extractDocxXmlFallback(zipBuffer: Buffer): string {
+  try {
+    let offset = 0;
+    while (offset + 30 <= zipBuffer.length) {
+      // Firma Local File Header ZIP: 0x04034b50
+      if (zipBuffer.readUInt32LE(offset) !== 0x04034b50) {
+        offset += 1;
+        continue;
+      }
+
+      const compressionMethod = zipBuffer.readUInt16LE(offset + 8);
+      const compressedSize = zipBuffer.readUInt32LE(offset + 18);
+      const fileNameLength = zipBuffer.readUInt16LE(offset + 26);
+      const extraFieldLength = zipBuffer.readUInt16LE(offset + 28);
+
+      const nameStart = offset + 30;
+      const entryName = zipBuffer
+        .subarray(nameStart, nameStart + fileNameLength)
+        .toString('utf-8');
+      const dataStart = nameStart + fileNameLength + extraFieldLength;
+      const dataEnd = dataStart + compressedSize;
+
+      if (entryName === 'word/document.xml' && dataEnd <= zipBuffer.length) {
+        const compressedData = zipBuffer.subarray(dataStart, dataEnd);
+        const xmlBuffer =
+          compressionMethod === 8
+            ? zlib.inflateRawSync(compressedData)
+            : compressedData;
+        const xmlString = xmlBuffer.toString('utf-8');
+
+        return xmlString
+          .replace(/<\/w:p>/g, '\n')
+          .replace(/<w:tab\/>/g, '\t')
+          .replace(/<w:br[^/>]*\/>/g, '\n')
+          .replace(/<[^>]+>/g, '')
+          .replace(/&amp;/g, '&')
+          .replace(/&lt;/g, '<')
+          .replace(/&gt;/g, '>')
+          .replace(/&quot;/g, '"')
+          .replace(/&apos;/g, "'")
+          .replace(/\n{3,}/g, '\n\n')
+          .trim();
+      }
+
+      offset = dataEnd > offset ? dataEnd : offset + 30;
+    }
+  } catch (err) {
+    console.warn('[DOCX_XML_FALLBACK_WARN]:', err);
+  }
+  return '';
+}
+
+/**
  * Extrae el texto plano de un archivo Buffer según su extensión (.pdf, .docx o código/texto UTF-8)
  */
 async function extractBufferText(
@@ -58,7 +115,34 @@ async function extractBufferText(
     return buffer.toString('utf-8');
   }
 
-  // 2. Documentos PDF (extracción de texto de respaldo para embeddings pgvector)
+  // 2. Documentos Word .docx (mammoth primario + extractor nativo ZIP/XML word/document.xml de respaldo)
+  if (
+    ext === 'docx' ||
+    mimeType ===
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+  ) {
+    try {
+      const mammoth = await import('mammoth');
+      const result = await mammoth.extractRawText({ buffer });
+      const text = (result.value || '').trim();
+      if (text.length > 0) {
+        return text;
+      }
+    } catch (mammothErr) {
+      console.warn(
+        `[MAMMOTH_WARN] Usando extractor XML nativo para ${filename}:`,
+        mammothErr
+      );
+    }
+
+    const fallbackXmlText = extractDocxXmlFallback(buffer);
+    if (fallbackXmlText.length > 0) {
+      return fallbackXmlText;
+    }
+    return `[Documento Word adjunto: ${filename}]`;
+  }
+
+  // 3. Documentos PDF (extracción de texto + adjunto multimodal directo a Gemini)
   if (ext === 'pdf' || mimeType === 'application/pdf') {
     try {
       const pdfParseModule = (await import('pdf-parse')) as unknown as {
@@ -75,23 +159,12 @@ async function extractBufferText(
     }
   }
 
-  // 3. Documentos Word .docx (usando mammoth compatible con Node.js)
-  if (
-    ext === 'docx' ||
-    mimeType ===
-      'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
-  ) {
-    const mammoth = await import('mammoth');
-    const result = await mammoth.extractRawText({ buffer });
-    return (result.value || '').trim();
-  }
-
   return `[Archivo adjunto ${filename} (${mimeType}): formato binario no textual]`;
 }
 
 /**
  * Descarga todos los archivos de file_attachments desde Supabase Storage (bucket 'submissions'),
- * extrae su contenido textual UTF-8 para código/texto/DOCX, y si es un PDF también devuelve
+ * extrae su contenido textual UTF-8 para .docx / código / texto / .pdf, y si es un PDF también devuelve
  * su Uint8Array en `multimodalPdfParts` para enviarlo directamente a Gemini 3.8 Flash.
  */
 export async function buildFullSubmissionContent(params: {
@@ -101,6 +174,7 @@ export async function buildFullSubmissionContent(params: {
   storageBucket?: string;
 }): Promise<{
   fullSubmissionContent: string;
+  extractedAttachmentsOnlyText: string;
   multimodalPdfParts: MultimodalPdfPart[];
   extractedFilesSummary: Array<{
     name: string;
@@ -117,6 +191,7 @@ export async function buildFullSubmissionContent(params: {
   } = params;
 
   const sections: string[] = [];
+  const attachmentTextSections: string[] = [];
   const multimodalPdfParts: MultimodalPdfPart[] = [];
   const extractedFilesSummary: Array<{
     name: string;
@@ -180,9 +255,9 @@ export async function buildFullSubmissionContent(params: {
           status: 'ok',
         });
 
-        sections.push(
-          `--- [ARCHIVO ADJUNTO: ${attachment.name}] ---\n${extractedText}`
-        );
+        const formattedBlock = `--- [CONTENIDO EXTRAÍDO DEL ARCHIVO ADJUNTO: ${attachment.name}] ---\n${extractedText}`;
+        sections.push(formattedBlock);
+        attachmentTextSections.push(formattedBlock);
       } catch (err) {
         console.error(`[EXTRACT_TEXT_ERROR] Archivo ${attachment.name}:`, err);
         extractedFilesSummary.push({
@@ -196,6 +271,7 @@ export async function buildFullSubmissionContent(params: {
 
   return {
     fullSubmissionContent: sections.join('\n\n').trim(),
+    extractedAttachmentsOnlyText: attachmentTextSections.join('\n\n').trim(),
     multimodalPdfParts,
     extractedFilesSummary,
   };

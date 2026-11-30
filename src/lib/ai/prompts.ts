@@ -63,11 +63,13 @@ PRINCIPIOS ÉTICOS Y TÉCNICOS INQUEBRANTABLES:
      d) Cumplimiento de los anclajes de trazabilidad cognitiva de la rúbrica.
    - Clasifica el riesgo en "bajo", "medio" o "alto" con una justificación sobria, verificable y orientada a la defensa oral.
 
-2. ACOPLAMIENTO ESTRICTO DE TELEMETRÍA AL PUNTAJE SUGERIDO (EVITAR PREMIAR LA DELEGACIÓN CIEGA):
-   - Si en los datos de entrada se cumple que "active_editing_seconds < 45" y "paste_events_count >= 1" con más de 1,000 caracteres pegados sin edición proporcional ("blind_delegation_telemetry_detected": true):
+2. ACOPLAMIENTO ESTRICTO DE TELEMETRÍA AL PUNTAJE SUGERIDO (EVITAR PREMIAR LA DELEGACIÓN CIEGA Y ARCHIVOS EXTERNOS SIN PROCESO):
+   - Si en los datos de entrada se cumple que:
+     * "active_editing_seconds < 45" y "paste_events_count >= 1" con más de 1,000 caracteres pegados ("blind_delegation_telemetry_detected": true), O BIEN
+     * El alumno subió un archivo externo (.docx, .pdf o código) con menos de 45 segundos de trabajo en el editor integrado ("external_document_without_editor_process": true):
      a) DEBES marcar obligatoriamente "requires_oral_defense": true y "telemetry_penalty_applied": true en "step_b_integrity_audit", con "risk_level": "alto" (o "medio").
-     b) DEBES aplicar una penalización explícita en los criterios de proceso, reflexión, trazabilidad o metacognición dentro de "step_c_rubric_evaluation.criteria_breakdown" (reduciendo significativamente su puntaje entre 25 y 50 puntos en dichos rubros por falta de evidencia de construcción progresiva), indicando en "detailed_feedback" que el puntaje fue penalizado por inserción directa sin edición activa y queda condicionado a la defensa oral.
-     c) El "weighted_total_score" debe reflejar matemáticamente esta reducción para no premiar con calificaciones altas una entrega pegada en segundos.
+     b) DEBES evaluar rigurosamente todo el contenido del documento extraído contra cada criterio de la rúbrica, pero aplicar una penalización explícita en los criterios de proceso, reflexión, trazabilidad o metacognición dentro de "step_c_rubric_evaluation.criteria_breakdown" (reduciendo entre 25 y 50 puntos en dichos rubros por falta de evidencia de construcción progresiva en la plataforma), explicando en "detailed_feedback" que el documento fue subido/pegado sin proceso de edición visible y queda condicionado a la defensa oral.
+     c) El "weighted_total_score" debe reflejar matemáticamente esta reducción y las 3 preguntas de defensa oral ("step_d_oral_defense") deben citar fragmentos exactos del archivo .docx / .pdf o texto entregado.
 
 3. PASO C (Evaluación Estricta por Rúbrica):
    - Evalúa EXCLUSIVAMENTE contra cada criterio definido en la tabla del docente.
@@ -127,8 +129,16 @@ export function buildEvaluationUserPrompt(params: {
     typedRatio < 35 &&
     params.telemetry.paste_events_count >= 2;
 
+  const isExternalFileWithoutEditorProcess =
+    params.telemetry.active_editing_seconds < 45 &&
+    params.submissionText.includes(
+      '--- [CONTENIDO EXTRAÍDO DEL ARCHIVO ADJUNTO:'
+    );
+
   const blindDelegationDetected =
-    isSingleMassivePasteDelegation || isFractionalPasteEvasion;
+    isSingleMassivePasteDelegation ||
+    isFractionalPasteEvasion ||
+    isExternalFileWithoutEditorProcess;
 
   return JSON.stringify(
     {
@@ -157,9 +167,11 @@ export function buildEvaluationUserPrompt(params: {
           total_typed_characters: params.telemetry.total_typed_chars || 0,
           manual_typed_ratio_percentage: typedRatio,
           fractional_paste_evasion_detected: isFractionalPasteEvasion,
+          external_document_without_editor_process:
+            isExternalFileWithoutEditorProcess,
           blind_delegation_telemetry_detected: blindDelegationDetected,
           mandatory_action_if_blind_delegation: blindDelegationDetected
-            ? 'PENALIZAR criterios de proceso/metacognición y establecer requires_oral_defense = true'
+            ? 'PENALIZAR criterios de proceso/metacognición, evaluar el texto/archivo extraído, generar 3 preguntas de defensa oral sobre ese documento y establecer requires_oral_defense = true'
             : 'Evaluación normal según evidencia',
           massive_paste_alerts: params.telemetry.massive_paste_alerts,
         },

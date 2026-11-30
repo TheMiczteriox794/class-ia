@@ -177,32 +177,36 @@ export default function AlumnoCursosPage() {
           {courses.map((course) => (
             <div
               key={course.id}
-              className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-indigo-300 hover:shadow-md"
+              className="flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition hover:border-indigo-300 hover:shadow-md"
             >
               <div>
-                <div className="flex items-center justify-between">
-                  <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-700">
-                    <Calendar className="h-3 w-3" />
-                    {course.academic_period}
-                  </span>
-                  <span className="font-mono text-xs font-bold text-indigo-600">
-                    #{course.invite_code}
-                  </span>
+                <div className="bg-gradient-to-r from-slate-900 via-indigo-950 to-indigo-900 px-5 py-3 text-white">
+                  <div className="flex items-center justify-between">
+                    <span className="inline-flex items-center gap-1 rounded-md bg-white/15 px-2.5 py-0.5 text-[11px] font-bold text-indigo-100">
+                      <Calendar className="h-3 w-3" />
+                      {course.academic_period}
+                    </span>
+                    <span className="rounded bg-indigo-500/30 px-2 py-0.5 font-mono text-xs font-extrabold text-indigo-200">
+                      #{course.invite_code}
+                    </span>
+                  </div>
                 </div>
 
-                <h3 className="mt-3 text-lg font-bold text-slate-900">
-                  {course.title}
-                </h3>
-                <p className="mt-1 line-clamp-2 text-xs text-slate-500">
-                  {course.description ||
-                    'Unidades 1 a 5 con editor de trazabilidad cognitiva y retroalimentación por rúbrica.'}
-                </p>
+                <div className="p-5 pb-0">
+                  <h3 className="text-lg font-black text-slate-900">
+                    {course.title}
+                  </h3>
+                  <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-slate-600">
+                    {course.description ||
+                      'Unidades 1 a 5 con editor de trazabilidad cognitiva, soporte .DOCX/.PDF y retroalimentación por rúbrica.'}
+                  </p>
+                </div>
               </div>
 
-              <div className="mt-5 border-t border-slate-100 pt-4">
+              <div className="mt-5 border-t border-slate-100 p-5 pt-4">
                 <Link
                   href={`/alumno/cursos/${course.id}`}
-                  className="inline-flex w-full items-center justify-between rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-semibold text-white hover:bg-indigo-700"
+                  className="inline-flex w-full items-center justify-between rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-extrabold text-white shadow-sm transition hover:bg-indigo-700"
                 >
                   <span>Ver Unidades (1–5) y Tareas</span>
                   <ArrowRight className="h-4 w-4" />

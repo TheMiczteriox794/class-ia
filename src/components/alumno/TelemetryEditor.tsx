@@ -141,6 +141,7 @@ export function TelemetryEditor({
   });
 
   const [isUploading, setIsUploading] = useState(false);
+  const [isDraggingOver, setIsDraggingOver] = useState(false);
   const [isSavingDraft, setIsSavingDraft] = useState(false);
   const [isSubmittingFinal, setIsSubmittingFinal] = useState(false);
   const [isRetryingAi, setIsRetryingAi] = useState(false);
@@ -516,14 +517,13 @@ export function TelemetryEditor({
     }
   };
 
-  // Subida de archivos a Supabase Storage
-  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (isLocked || !e.target.files || e.target.files.length === 0) return;
+  // Subida de archivos (por botón o Drag & Drop) a Supabase Storage
+  const processFilesUpload = async (files: File[]) => {
+    if (isLocked || files.length === 0) return;
 
     setIsUploading(true);
     setStatusMessage(null);
 
-    const files = Array.from(e.target.files);
     const uploadedList: SubmissionFileAttachment[] = [...attachments];
 
     try {
@@ -549,7 +549,7 @@ export function TelemetryEditor({
       await saveDraftToDatabase(contentText, uploadedList, telemetry, true);
       setStatusMessage({
         type: 'info',
-        text: 'Archivos adjuntados y sincronizados en tu borrador.',
+        text: 'Archivos (.docx / .pdf / código) adjuntados y listos para lectura automática del servidor.',
       });
     } catch (err) {
       setStatusMessage({
@@ -561,8 +561,23 @@ export function TelemetryEditor({
       });
     } finally {
       setIsUploading(false);
-      e.target.value = '';
     }
+  };
+
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (isLocked || !e.target.files || e.target.files.length === 0) return;
+    const files = Array.from(e.target.files);
+    await processFilesUpload(files);
+    e.target.value = '';
+  };
+
+  const handleDropFiles = async (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    setIsDraggingOver(false);
+    if (isLocked || !e.dataTransfer.files || e.dataTransfer.files.length === 0)
+      return;
+    const files = Array.from(e.dataTransfer.files);
+    await processFilesUpload(files);
   };
 
   const handleRemoveAttachment = async (index: number) => {
@@ -974,26 +989,52 @@ export function TelemetryEditor({
         />
       </div>
 
-      {/* Zona de Subida de Archivos (.pdf, .docx, .py, .java, .cpp, .txt) */}
-      <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50/60 p-4">
+      {/* Zona de Subida de Archivos (.docx, .pdf, .py, .java, .cpp, .txt) con Drag & Drop */}
+      <div
+        onDragOver={(e) => {
+          e.preventDefault();
+          if (!isLocked) setIsDraggingOver(true);
+        }}
+        onDragLeave={() => setIsDraggingOver(false)}
+        onDrop={handleDropFiles}
+        className={`rounded-2xl border-2 border-dashed p-5 transition ${
+          isDraggingOver
+            ? 'border-indigo-500 bg-indigo-50/70'
+            : 'border-slate-300 bg-slate-50/60'
+        }`}
+      >
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <p className="text-xs font-bold text-slate-800">
-              Archivos Adjuntos (PDF, DOCX, Python, Java, C++, JS/TS, TXT)
-            </p>
-            <p className="text-[11px] text-slate-500">
-              El motor de IA extraerá y evaluará tanto tu redacción en el editor como el contenido de tus archivos.
+            <div className="flex flex-wrap items-center gap-1.5">
+              <p className="text-xs font-extrabold text-slate-900 sm:text-sm">
+                Arrastra o sube tu documento o código fuente
+              </p>
+              <span className="rounded-md bg-indigo-100 px-2 py-0.5 text-[10px] font-extrabold text-indigo-800">
+                Word (.DOCX)
+              </span>
+              <span className="rounded-md bg-rose-100 px-2 py-0.5 text-[10px] font-extrabold text-rose-800">
+                PDF (.PDF)
+              </span>
+              <span className="rounded-md bg-emerald-100 px-2 py-0.5 text-[10px] font-extrabold text-emerald-800">
+                Python (.PY)
+              </span>
+              <span className="rounded-md bg-slate-200 px-2 py-0.5 text-[10px] font-bold text-slate-700">
+                .JAVA / .CPP / .TXT
+              </span>
+            </div>
+            <p className="mt-1 text-[11px] text-slate-600">
+              <strong>Lectura Real en Servidor:</strong> Si subes un archivo Word (<code>.docx</code>) o <code>.pdf</code>, Class IA extraerá todo su contenido para evaluarlo con la rúbrica y generar las preguntas de Defensa Oral.
             </p>
           </div>
 
           {!isLocked && (
-            <label className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-white px-3.5 py-2 text-xs font-semibold text-indigo-700 shadow-sm ring-1 ring-slate-200 hover:bg-indigo-50">
+            <label className="inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-extrabold text-white shadow-sm transition hover:bg-indigo-700">
               {isUploading ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
               ) : (
                 <Upload className="h-4 w-4" />
               )}
-              <span>Subir Archivos</span>
+              <span>Seleccionar Archivo (.docx / .pdf / .py)</span>
               <input
                 type="file"
                 multiple

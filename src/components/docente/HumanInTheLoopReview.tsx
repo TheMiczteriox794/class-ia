@@ -160,9 +160,14 @@ export function HumanInTheLoopReview({
     (submission.telemetry?.paste_events_count || 0) >= 1 &&
     (totalPastedChars > 1000 || (submission.content_text || '').length > 1000);
 
+  const isExternalFileWithoutEditorProcess =
+    (submission.telemetry?.active_editing_seconds || 0) < 45 &&
+    (submission.file_attachments?.length || 0) > 0;
+
   const requiresOralDefense =
     Boolean(evaluation?.stylistic_audit?.requires_oral_defense) ||
     isBlindDelegationTelemetry ||
+    isExternalFileWithoutEditorProcess ||
     evaluation?.integrity_risk === 'alto';
 
   // Contador vivo de preguntas de defensa oral aprobadas
@@ -887,6 +892,13 @@ export function HumanInTheLoopReview({
                       Alerta de Acoplamiento de Telemetría: Se detectó un tiempo activo menor a 45 segundos ({activeSeconds}s) con inserción de bloque masivo (&gt;1,000 caracteres). Se aplicó penalización en criterios de proceso y la nota queda condicionada a defensa oral.
                     </div>
                   )}
+
+                  {isExternalFileWithoutEditorProcess &&
+                    !isBlindDelegationTelemetry && (
+                      <div className="mt-3 rounded-xl border border-amber-300 bg-amber-50 p-3.5 text-xs font-bold text-amber-950">
+                        Documento Externo (.DOCX / .PDF) Sin Proceso en Editor: El alumno subió {submission.file_attachments.length} archivo(s) con solo {activeSeconds}s de edición activa en plataforma. Class IA extrajo y evaluó el texto completo del documento adjunto y condicionó la calificación a las 3 preguntas de Defensa Oral generadas de dicho archivo.
+                      </div>
+                    )}
 
                   {/* 4 Tarjetas Contrastadas de Telemetría Forense */}
                   <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">

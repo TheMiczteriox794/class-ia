@@ -197,6 +197,7 @@ export async function POST(req: NextRequest) {
 
     const {
       fullSubmissionContent,
+      extractedAttachmentsOnlyText,
       multimodalPdfParts,
       extractedFilesSummary,
     } = await buildFullSubmissionContent({
@@ -205,6 +206,19 @@ export async function POST(req: NextRequest) {
       fileAttachments: attachments,
       storageBucket: 'submissions',
     });
+
+    // Si el alumno subió un archivo (.docx / .pdf / .py) y dejó vacío el editor integrado,
+    // sincronizar el texto extraído en submissions.content_text para que el docente pueda
+    // visualizarlo directamente en el panel Human-in-the-Loop.
+    if (
+      (!submission.content_text || submission.content_text.trim().length < 15) &&
+      extractedAttachmentsOnlyText.length > 0
+    ) {
+      await supabaseAdmin
+        .from('submissions')
+        .update({ content_text: extractedAttachmentsOnlyText })
+        .eq('id', submission.id);
+    }
 
     if (fullSubmissionContent.length < 20 && multimodalPdfParts.length === 0) {
       return NextResponse.json(
@@ -401,8 +415,15 @@ export async function POST(req: NextRequest) {
       typedRatio < 35 &&
       Number(telemetry.paste_events_count || 0) >= 2;
 
+    const isExternalDocumentWithoutEditorProcess =
+      Number(telemetry.active_editing_seconds || 0) < 45 &&
+      attachments.length >= 1 &&
+      (submission.content_text || '').trim().length < 150;
+
     const isTelemetryFlaggedForOralDefense =
-      isSingleMassivePasteDelegation || isFractionalPasteEvasion;
+      isSingleMassivePasteDelegation ||
+      isFractionalPasteEvasion ||
+      isExternalDocumentWithoutEditorProcess;
 
     const requiresOralDefense =
       Boolean(aiEvaluation.step_b_integrity_audit.requires_oral_defense) ||

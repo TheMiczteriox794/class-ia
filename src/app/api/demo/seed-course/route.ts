@@ -201,9 +201,9 @@ export async function POST(req: NextRequest) {
           .insert({
             unit_id: unit1.id,
             title:
-              'Práctica 1: Implementación y Análisis de Árbol Binario de Búsqueda (ABB)',
+              'Práctica 1: Sistema de Cálculo y Validación de Promedios TecNM en Python',
             description:
-              'Implementa en Python un Árbol Binario de Búsqueda con inserción, recorrido in-order y análisis de complejidad temporal O(log n) vs O(n) en el peor caso, incluyendo 2 casos de prueba diseñados por ti.',
+              'Desarrolla en Python un programa de 1er semestre que capture las 5 calificaciones de las Unidades (U1 a U5) de un estudiante del TecNM, valide con estructuras condicionales si cada unidad está acreditada (>=70) o requiere Segunda Oportunidad (NA), calcule el promedio final mediante ciclos y ejecute un caso de prueba con tu propio Número de Control.',
             due_at: dueFuture,
             is_published: true,
             assignment_status: 'publicada',
@@ -222,32 +222,32 @@ export async function POST(req: NextRequest) {
         {
           assignment_id: createdAssign.id,
           position: 1,
-          title: 'Estructura Lógica y Complejidad Algorítmica',
+          title: 'Uso Correcto de Ciclos y Condicionales en Python',
           description:
-            'Implementa la clase Nodo y ABB justificando la complejidad O(log n) promedio y O(n) degenerado.',
+            'Utiliza un ciclo for/while para procesar las 5 unidades y condicionales if/else para determinar si cada unidad alcanza el mínimo aprobatorio de 70.',
           weight_percentage: 40,
           cognitive_traceability_hint:
-            'Comparativa con el ejemplo visto en el laboratorio.',
+            'Validación explícita de regla TecNM (si alguna unidad < 70 se marca Segunda Oportunidad).',
         },
         {
           assignment_id: createdAssign.id,
           position: 2,
-          title: 'Funcionalidad y Casos Borde Propios',
+          title: 'Pruebas con Número de Control Propio y Casos Límite',
           description:
-            'Incluye al menos 2 pruebas con matrículas reales del grupo y manejo de claves duplicadas.',
+            'Incluye al menos 2 corridas de prueba usando su propio Número de Control TecNM y validando entradas fuera del rango 0-100.',
           weight_percentage: 40,
           cognitive_traceability_hint:
-            'Semilla de datos con el Número de Control propio.',
+            'Semilla de datos con el Número de Control propio del alumno.',
         },
         {
           assignment_id: createdAssign.id,
           position: 3,
-          title: 'Trazabilidad Metacognitiva y Documentación',
+          title: 'Trazabilidad Metacognitiva y Bitácora de Depuración',
           description:
-            'Explica un error real depurado durante la codificación.',
+            'Documenta con sus propias palabras un error lógico encontrado al programar y cómo lo corrigió.',
           weight_percentage: 20,
           cognitive_traceability_hint:
-            'Bitácora breve de depuración personal.',
+            'Bitácora breve de depuración personal en laboratorio.',
         },
       ];
 
@@ -350,12 +350,12 @@ export async function POST(req: NextRequest) {
 
     const nowIso = new Date().toISOString();
 
-    // 3. Definir los 5 escenarios pedagógicos realistas
+    // 3. Definir los 5 escenarios pedagógicos realistas de 1er Semestre (Fundamentos de Programación)
     const scenarios = [
       {
         key: 'demo1',
         status: 'publicado',
-        content_text: `# Reporte de Práctica: Árbol Binario de Búsqueda (ABB)\n**Autora:** Sofía Mendoza Rivera (No. Control: 26090101)\n\n## 1. Implementación en Python\n\`\`\`python\nclass NodoABB:\n    def __init__(self, matricula: int, nombre: str):\n        self.matricula = matricula\n        self.nombre = nombre\n        self.izq = None\n        self.der = None\n\nclass ArbolBinarioBusqueda:\n    def __init__(self):\n        self.raiz = None\n\n    def insertar(self, matricula: int, nombre: str) -> None:\n        if self.raiz is None:\n            self.raiz = NodoABB(matricula, nombre)\n        else:\n            self._insertar_rec(self.raiz, matricula, nombre)\n\n    def _insertar_rec(self, actual: NodoABB, matricula: int, nombre: str) -> None:\n        if matricula == actual.matricula:\n            # Caso borde propio: actualizar registro si la matrícula ya existe\n            actual.nombre = nombre\n            return\n        if matricula < actual.matricula:\n            if actual.izq is None:\n                actual.izq = NodoABB(matricula, nombre)\n            else:\n                self._insertar_rec(actual.izq, matricula, nombre)\n        else:\n            if actual.der is None:\n                actual.der = NodoABB(matricula, nombre)\n            else:\n                self._insertar_rec(actual.der, matricula, nombre)\n\`\`\`\n\n## 2. Tabla Comparativa de Complejidad\n| Operación | Caso Promedio (Árbol Balanceado) | Peor Caso (Inserción Ordenada) |\n| --- | --- | --- |\n| Búsqueda | O(log n) | O(n) lista degenerada |\n| Inserción | O(log n) | O(n) |\n\n## 3. Bitácora Metacognitiva\nDurante las pruebas con mi matrícula \`26090101\` detecté una recursión infinita cuando insertaba matrículas duplicadas; lo resolví agregando la validación \`if matricula == actual.matricula\` antes de ramificar.`,
+        content_text: `# Reporte de Práctica 1: Validador de Calificaciones TecNM en Python\n**Autora:** Sofía Mendoza Rivera (No. Control: 26090101 • 1er Semestre ISC)\n\n## 1. Código Fuente en Python\n\`\`\`python\ndef evaluar_semestre_tecnm(no_control: str, nombre: str, unidades: list[float]) -> dict:\n    suma_total = 0.0\n    unidades_reprobadas = []\n\n    for indice, nota in enumerate(unidades, start=1):\n        if nota < 0 or nota > 100:\n            raise ValueError(f"Unidad {indice}: la calificación {nota} está fuera del rango 0-100")\n        if nota < 70:\n            unidades_reprobadas.append(f"U{indice} ({nota} -> NA / 2da Oportunidad)")\n        suma_total += nota\n\n    promedio = round(suma_total / len(unidades), 1)\n    acreditado = len(unidades_reprobadas) == 0 and promedio >= 70.0\n    return {\n        "no_control": no_control,\n        "nombre": nombre,\n        "promedio": promedio,\n        "estatus": "ACREDITADO" if acreditado else "CONDICIONADO A 2DA OPORTUNIDAD",\n        "pendientes": unidades_reprobadas,\n    }\n\n# Caso de prueba propio con mi Número de Control del ITZ:\nresultado = evaluar_semestre_tecnm("26090101", "Sofía Mendoza", [95, 92, 96, 94, 98])\nprint(resultado)\n\`\`\`\n\n## 2. Tabla de Corridas de Prueba\n| No. Control | Calificaciones (U1..U5) | Promedio | Dictamen TecNM |\n| --- | --- | --- | --- |\n| 26090101 | [95, 92, 96, 94, 98] | 95.0 | ACREDITADO |\n| 26090101-B | [85, 64, 90, 88, 92] | 83.8 | CONDICIONADO (U2 = 64 < 70) |\n\n## 3. Bitácora Metacognitiva\nAl principio solo calculaba \`promedio >= 70\`, pero en el reglamento del TecNM si repruebas una sola unidad con menos de 70 debes presentarla en Segunda Oportunidad aunque tu promedio sea mayor a 80. Agregué la lista \`unidades_reprobadas\` para corregirlo.`,
         telemetry: {
           is_demo_seed: true,
           active_editing_seconds: 2540,
@@ -664,36 +664,36 @@ export async function POST(req: NextRequest) {
         {
           question_number: 1,
           question:
-            '¿Qué modificación exacta debes hacer en la condición de inserción para evitar duplicados o ramas degeneradas O(n)?',
+            '¿Por qué en el modelo del TecNM no basta con que el promedio aritmético sea mayor a 70 si una de las 5 unidades tiene calificación de 64?',
           reference_excerpt: sc.content_text.slice(0, 120),
           why_it_verifies_authorship:
-            'Exige explicar el flujo de punteros izquierdo/derecho en su propia implementación.',
+            'Verifica que el alumno comprenda la condición lógica de acreditación por unidad implementada en su ciclo.',
           expected_mastery_answer:
-            'Explicar la comparación de clave igual antes de descender al subárbol izquierdo o derecho.',
+            'Explicar que todas las unidades deben ser >= 70 individualmente para acreditar sin ir a Segunda Oportunidad.',
           defended: sc.key === 'demo1',
           defended_successfully: sc.key === 'demo1',
         },
         {
           question_number: 2,
           question:
-            '¿Cómo cambia la altura del árbol si insertas las matrículas del grupo en orden ascendente estricto?',
-          reference_excerpt: 'Análisis de complejidad O(log n) vs O(n)',
+            '¿Qué ocurre en tu función si la lista de calificaciones recibida está vacía o contiene un número negativo?',
+          reference_excerpt: 'Validación de rango 0 a 100 y división entre len(unidades)',
           why_it_verifies_authorship:
-            'Conecta la teoría de complejidad con el código entregado.',
+            'Evalúa dominio de casos borde y prevención de ZeroDivisionError en Python.',
           expected_mastery_answer:
-            'El árbol degenera en una lista ligada con altura n y búsqueda O(n).',
+            'Explicar cómo validar que la lista tenga 5 elementos y que cada valor esté entre 0 y 100.',
           defended: sc.key === 'demo1',
           defended_successfully: sc.key === 'demo1',
         },
         {
           question_number: 3,
           question:
-            'Traza paso a paso qué nodos visita tu función al buscar la tercera clave insertada.',
-          reference_excerpt: 'Recorrido y búsqueda recursiva/iterativa',
+            'Modifica tu ciclo en vivo para que, si una unidad es menor a 70, reemplace ese valor por 0.0 (NA) antes de imprimir la boleta.',
+          reference_excerpt: 'Recorrido de la lista de unidades con for',
           why_it_verifies_authorship:
-            'Permite comprobar comprensión inmediata de su estructura de nodos.',
+            'Comprueba que el alumno sabe manipular listas y condicionales en Python por sí mismo.',
           expected_mastery_answer:
-            'Describir las comparaciones desde la raíz hasta el nodo hoja correspondiente.',
+            'Usar un condicional if nota < 70 dentro del ciclo para asignar 0 o etiqueta NA.',
           defended: sc.key === 'demo1',
           defended_successfully: sc.key === 'demo1',
         },

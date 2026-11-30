@@ -1,12 +1,12 @@
 'use client';
 
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
   BookOpen,
   GraduationCap,
-  BrainCircuit,
+  Landmark,
   ChevronLeft,
   ChevronRight,
   LogOut,
@@ -30,6 +30,7 @@ interface UserProfile {
   email: string;
   role: 'docente' | 'alumno';
   institution?: string;
+  department?: string | null;
   student_id?: string | null;
 }
 
@@ -73,7 +74,9 @@ export default function DashboardLayout({
 
       const { data } = await supabase
         .from('profiles')
-        .select('id, full_name, email, role, institution, student_id')
+        .select(
+          'id, full_name, email, role, institution, department, student_id'
+        )
         .eq('id', user.id)
         .maybeSingle();
 
@@ -91,6 +94,8 @@ export default function DashboardLayout({
           institution:
             user.user_metadata?.institution ||
             'Tecnológico Nacional de México / ITZ',
+          department:
+            user.user_metadata?.department || 'Sistemas y Computación',
           student_id: user.user_metadata?.student_id || null,
         });
       }
@@ -102,103 +107,141 @@ export default function DashboardLayout({
   const activeRole: 'docente' | 'alumno' =
     profile?.role || (pathname.startsWith('/docente') ? 'docente' : 'alumno');
 
-  const navItems =
-    activeRole === 'docente'
-      ? [
-          {
-            label: 'Resumen',
-            href: '/docente',
-            exact: true,
-            icon: LayoutDashboard,
-          },
-          {
-            label: 'Asignaturas',
-            href: '/docente/cursos',
-            exact: false,
-            icon: BookOpen,
-          },
-          {
-            label: 'Banco Rúbricas',
-            href: '/docente/rubricas',
-            exact: false,
-            icon: Library,
-          },
-          {
-            label: 'Calendario',
-            href: '/calendario',
-            exact: false,
-            icon: Calendar,
-          },
-          {
-            label: 'Mensajes',
-            href: '/mensajes',
-            exact: false,
-            icon: MessageSquare,
-          },
-          {
-            label: 'Protocolo IA',
-            href: '/guia',
-            exact: false,
-            icon: HelpCircle,
-          },
-          {
-            label: 'Mi Perfil',
-            href: '/perfil',
-            exact: false,
-            icon: UserCircle2,
-          },
-        ]
-      : [
-          {
-            label: 'Inicio',
-            href: '/alumno',
-            exact: true,
-            icon: LayoutDashboard,
-          },
-          {
-            label: 'Mis Clases',
-            href: '/alumno/cursos',
-            exact: false,
-            icon: GraduationCap,
-          },
-          {
-            label: 'Kardex / Boleta',
-            href: '/alumno/calificaciones',
-            exact: false,
-            icon: Award,
-          },
-          {
-            label: 'Calendario',
-            href: '/calendario',
-            exact: false,
-            icon: Calendar,
-          },
-          {
-            label: 'Mensajes',
-            href: '/mensajes',
-            exact: false,
-            icon: MessageSquare,
-          },
-          {
-            label: 'Protocolo IA',
-            href: '/guia',
-            exact: false,
-            icon: HelpCircle,
-          },
-          {
-            label: 'Mi Perfil',
-            href: '/perfil',
-            exact: false,
-            icon: UserCircle2,
-          },
-        ];
+  const navItems = useMemo(
+    () =>
+      activeRole === 'docente'
+        ? [
+            {
+              label: 'Panel General',
+              href: '/docente',
+              exact: true,
+              icon: LayoutDashboard,
+            },
+            {
+              label: 'Asignaturas',
+              href: '/docente/cursos',
+              exact: false,
+              icon: BookOpen,
+            },
+            {
+              label: 'Banco de Rúbricas',
+              href: '/docente/rubricas',
+              exact: false,
+              icon: Library,
+            },
+            {
+              label: 'Calendario',
+              href: '/calendario',
+              exact: false,
+              icon: Calendar,
+            },
+            {
+              label: 'Mensajería',
+              href: '/mensajes',
+              exact: false,
+              icon: MessageSquare,
+            },
+            {
+              label: 'Protocolo Académico',
+              href: '/guia',
+              exact: false,
+              icon: HelpCircle,
+            },
+            {
+              label: 'Expediente / Perfil',
+              href: '/perfil',
+              exact: false,
+              icon: UserCircle2,
+            },
+          ]
+        : [
+            {
+              label: 'Panel General',
+              href: '/alumno',
+              exact: true,
+              icon: LayoutDashboard,
+            },
+            {
+              label: 'Mis Asignaturas',
+              href: '/alumno/cursos',
+              exact: false,
+              icon: GraduationCap,
+            },
+            {
+              label: 'Kardex / Boleta',
+              href: '/alumno/calificaciones',
+              exact: false,
+              icon: Award,
+            },
+            {
+              label: 'Calendario',
+              href: '/calendario',
+              exact: false,
+              icon: Calendar,
+            },
+            {
+              label: 'Mensajería',
+              href: '/mensajes',
+              exact: false,
+              icon: MessageSquare,
+            },
+            {
+              label: 'Protocolo Académico',
+              href: '/guia',
+              exact: false,
+              icon: HelpCircle,
+            },
+            {
+              label: 'Expediente / Perfil',
+              href: '/perfil',
+              exact: false,
+              icon: UserCircle2,
+            },
+          ],
+    [activeRole]
+  );
+
+  // Construir breadcrumbs jerárquicos limpios a partir de la ruta activa
+  const breadcrumbs = useMemo(() => {
+    const segments = pathname.split('/').filter(Boolean);
+    const labelMap: Record<string, string> = {
+      docente: 'Portal Docente',
+      alumno: 'Portal Estudiantil',
+      cursos: 'Asignaturas',
+      tareas: 'Evaluaciones',
+      revision: 'Dictamen Académico',
+      rubricas: 'Banco de Rúbricas',
+      calificaciones: 'Kardex Oficial',
+      calendario: 'Calendario Académico',
+      mensajes: 'Mensajería Institucional',
+      perfil: 'Expediente Personal',
+      guia: 'Protocolo Académico',
+      entregas: 'Entrega de Evaluación',
+    };
+
+    const items: Array<{ label: string; href: string }> = [];
+    let currentPath = '';
+
+    segments.forEach((seg) => {
+      currentPath += `/${seg}`;
+      const isUuid = seg.length > 20 || /^[0-9a-f-]{16,}$/i.test(seg);
+      items.push({
+        label: isUuid
+          ? `Folio #${seg.slice(0, 6).toUpperCase()}`
+          : labelMap[seg] || seg,
+        href: currentPath,
+      });
+    });
+
+    return items;
+  }, [pathname]);
 
   // Cargar índice para Buscador Rápido (Ctrl + K)
   const loadQuickSearchIndex = useCallback(async () => {
     const baseModules: QuickSearchEntry[] = navItems.map((item) => ({
       id: `mod-${item.href}`,
       title: item.label,
-      subtitle: 'Módulo del Sistema Class IA',
+      subtitle: 'Módulo del Campus Virtual Class IA',
       href: item.href,
       category: 'Modulo',
     }));
@@ -299,33 +342,31 @@ export default function DashboardLayout({
   };
 
   return (
-    <div className="flex min-h-screen flex-col bg-slate-50 text-slate-900 md:flex-row">
+    <div className="flex min-h-screen flex-col bg-[#F8FAFC] text-[#0F172A] md:flex-row">
       {/* ====================================================================
-          SIDEBAR COLAPSABLE EN ESCRITORIO (md y superior)
+          SIDEBAR LATERAL INSTITUCIONAL ESTILO CANVAS LMS (AZUL MARINO #0F294A)
       ==================================================================== */}
       <aside
-        className={`hidden flex-col border-r border-slate-200 bg-white transition-all duration-200 md:flex ${
+        className={`hidden flex-col border-r border-slate-800 bg-[#0F294A] text-white transition-all duration-200 md:flex ${
           isSidebarCollapsed ? 'w-20' : 'w-64'
         }`}
       >
-        {/* Logo + Botón de Colapso */}
-        <div className="flex h-16 items-center justify-between border-b border-slate-100 px-4">
+        {/* Emblema Oficial Superior */}
+        <div className="flex h-16 items-center justify-between border-b border-white/10 px-4">
           <Link
             href={activeRole === 'docente' ? '/docente' : '/alumno'}
-            className="flex items-center gap-2.5 overflow-hidden"
+            className="flex items-center gap-3 overflow-hidden"
           >
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-950 via-indigo-700 to-indigo-600 text-white shadow-sm">
-              <BrainCircuit className="h-5 w-5" />
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-white/20 bg-[#1B396A] text-white">
+              <Landmark className="h-5 w-5" />
             </div>
             {!isSidebarCollapsed && (
               <div className="flex flex-col">
-                <span className="text-base font-black tracking-tight text-slate-900">
-                  Class IA
+                <span className="text-sm font-extrabold tracking-tight text-white">
+                  TecNM • ITZ
                 </span>
-                <span className="text-[10px] font-extrabold uppercase tracking-wider text-indigo-600">
-                  {activeRole === 'docente'
-                    ? 'Docente • TecNM / ITZ'
-                    : 'Alumno • TecNM / ITZ'}
+                <span className="text-[10px] font-semibold uppercase tracking-widest text-slate-300">
+                  Campus Virtual Class IA
                 </span>
               </div>
             )}
@@ -334,7 +375,7 @@ export default function DashboardLayout({
           <button
             type="button"
             onClick={() => setIsSidebarCollapsed((prev) => !prev)}
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+            className="rounded-lg p-1.5 text-slate-300 transition hover:bg-white/10 hover:text-white"
             title={isSidebarCollapsed ? 'Expandir menú' : 'Colapsar menú'}
           >
             {isSidebarCollapsed ? (
@@ -345,8 +386,16 @@ export default function DashboardLayout({
           </button>
         </div>
 
-        {/* Enlaces de Navegación Dinámicos según Rol */}
-        <nav className="flex-1 space-y-1 p-3">
+        {/* Navegación Lateral con Indicador Activo Sobrio (border-l-4) */}
+        <nav className="flex-1 space-y-1 px-2 py-4">
+          {!isSidebarCollapsed && (
+            <div className="mb-2 px-3 text-[10px] font-bold uppercase tracking-widest text-slate-400">
+              {activeRole === 'docente'
+                ? 'GESTIÓN DOCENTE'
+                : 'PORTAL ESTUDIANTIL'}
+            </div>
+          )}
+
           {navItems.map((item) => {
             const Icon = item.icon;
             const isActive = isRouteActive(item.href, item.exact);
@@ -354,10 +403,10 @@ export default function DashboardLayout({
               <Link
                 key={item.href}
                 href={item.href}
-                className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-xs font-bold transition sm:text-sm ${
+                className={`flex items-center gap-3 rounded-r-lg px-3 py-2.5 text-xs font-semibold transition sm:text-sm ${
                   isActive
-                    ? 'bg-indigo-600 text-white shadow-sm'
-                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                    ? 'border-l-4 border-[#D97706] bg-white/10 font-bold text-white'
+                    : 'border-l-4 border-transparent text-slate-300 hover:bg-white/5 hover:text-white'
                 }`}
               >
                 <Icon className="h-4 w-4 shrink-0" />
@@ -367,33 +416,37 @@ export default function DashboardLayout({
           })}
         </nav>
 
-        {/* Tarjeta Inferior de Perfil y Cierre de Sesión */}
-        <div className="border-t border-slate-100 p-3">
-          <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-200/70 bg-slate-50 p-2.5">
+        {/* Tarjeta Inferior de Identidad Universitaria (Nombre, Rol y No. Control / Depto) */}
+        <div className="border-t border-white/10 p-3">
+          <div className="flex items-center justify-between gap-2 rounded-lg border border-white/10 bg-[#1B396A]/60 p-2.5">
             <Link
               href="/perfil"
               className="flex flex-1 items-center gap-2.5 overflow-hidden"
             >
-              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-xs font-extrabold uppercase text-indigo-700">
-                {profile?.full_name?.slice(0, 2) || 'IA'}
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded bg-white/15 font-mono text-xs font-bold uppercase text-white">
+                {profile?.full_name?.slice(0, 2) || 'IT'}
               </div>
               {!isSidebarCollapsed && (
                 <div className="truncate">
                   {loadingProfile ? (
                     <div className="space-y-1">
-                      <div className="h-3 w-24 animate-pulse rounded bg-slate-200" />
-                      <div className="h-2.5 w-16 animate-pulse rounded bg-slate-200" />
+                      <div className="h-3 w-24 animate-pulse rounded bg-white/20" />
+                      <div className="h-2.5 w-16 animate-pulse rounded bg-white/10" />
                     </div>
                   ) : (
                     <>
-                      <p className="truncate text-xs font-bold text-slate-800">
+                      <p className="truncate text-xs font-bold text-white">
                         {profile?.full_name}
                       </p>
-                      <p className="truncate text-[11px] text-slate-500">
-                        {profile?.student_id ? `${profile.student_id} • ` : ''}
-                        <span className="font-semibold capitalize text-indigo-600">
-                          {activeRole}
-                        </span>
+                      <p className="truncate text-[11px] text-slate-300">
+                        {activeRole === 'docente'
+                          ? 'Docente Titular'
+                          : 'Estudiante'}
+                        {profile?.student_id
+                          ? ` • ${profile.student_id}`
+                          : profile?.department
+                          ? ` • ${profile.department}`
+                          : ' • Sistemas'}
                       </p>
                     </>
                   )}
@@ -403,8 +456,8 @@ export default function DashboardLayout({
             <button
               type="button"
               onClick={handleSignOut}
-              title="Cerrar sesión"
-              className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+              title="Cerrar sesión institucional"
+              className="rounded p-1.5 text-slate-300 transition hover:bg-white/10 hover:text-white"
             >
               <LogOut className="h-4 w-4" />
             </button>
@@ -413,20 +466,26 @@ export default function DashboardLayout({
       </aside>
 
       {/* ====================================================================
-          CABECERA SUPERIOR MÓVIL (Mobile-First PWA)
+          CABECERA SUPERIOR MÓVIL (AZUL MARINO INSTITUCIONAL)
       ==================================================================== */}
-      <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-slate-200 bg-white/95 px-4 backdrop-blur md:hidden">
+      <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-slate-800 bg-[#0F294A] px-4 text-white md:hidden">
         <Link
           href={activeRole === 'docente' ? '/docente' : '/alumno'}
-          className="flex items-center gap-2"
+          className="flex items-center gap-2.5"
         >
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-600 text-white">
-            <BrainCircuit className="h-4 w-4" />
+          <div className="flex h-8 w-8 items-center justify-center rounded bg-white/10 text-white">
+            <Landmark className="h-4 w-4" />
           </div>
-          <span className="text-sm font-bold text-slate-900">Class IA</span>
-          <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] font-bold uppercase text-indigo-700">
-            {activeRole}
-          </span>
+          <div>
+            <span className="block text-xs font-extrabold tracking-tight text-white">
+              TecNM • ITZ | Class IA
+            </span>
+            <span className="block text-[10px] font-medium uppercase text-slate-300">
+              {activeRole === 'docente'
+                ? 'Docente Titular'
+                : 'Portal Estudiantil'}
+            </span>
+          </div>
         </Link>
 
         <div className="flex items-center gap-1.5">
@@ -436,7 +495,7 @@ export default function DashboardLayout({
               setIsSearchOpen(true);
               loadQuickSearchIndex();
             }}
-            className="rounded-xl border border-slate-200 bg-white p-2 text-slate-600"
+            className="rounded-lg border border-white/15 bg-white/10 p-2 text-white"
             aria-label="Buscador rápido"
           >
             <Search className="h-4 w-4" />
@@ -445,7 +504,7 @@ export default function DashboardLayout({
           <button
             type="button"
             onClick={handleSignOut}
-            className="rounded-lg p-2 text-slate-500 hover:bg-rose-50 hover:text-rose-600"
+            className="rounded-lg p-2 text-slate-300 hover:bg-white/10 hover:text-white"
             aria-label="Cerrar sesión"
           >
             <LogOut className="h-4 w-4" />
@@ -454,44 +513,64 @@ export default function DashboardLayout({
       </header>
 
       {/* ====================================================================
-          CONTENIDO PRINCIPAL (Con barra ejecutiva superior en escritorio)
+          ÁREA PRINCIPAL DEL CAMPUS (CON BARRA SUPERIOR BLANCA Y BREADCRUMBS)
       ==================================================================== */}
-      <main className="flex-1 overflow-y-auto px-4 py-5 pb-24 sm:px-6 md:pb-8 lg:px-8">
-        <div className="mx-auto max-w-6xl">
-          <div className="mb-5 hidden items-center justify-between border-b border-slate-200/80 pb-3.5 md:flex print:hidden">
-            <div className="flex items-center gap-2 text-xs font-semibold text-slate-500">
-              <span className="inline-block h-2 w-2 rounded-full bg-emerald-500" />
-              <span>
-                Tecnológico Nacional de México / ITZ • Plataforma Académica Class IA
-              </span>
-            </div>
-
-            <div className="flex items-center gap-3">
-              <button
-                type="button"
-                onClick={() => {
-                  setIsSearchOpen(true);
-                  loadQuickSearchIndex();
-                }}
-                className="inline-flex items-center gap-3 rounded-xl border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-500 shadow-sm transition hover:border-indigo-300 hover:text-slate-800"
-              >
-                <Search className="h-3.5 w-3.5 text-indigo-600" />
-                <span>Buscar materia, tarea o módulo...</span>
-                <kbd className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-600">
-                  Ctrl + K
-                </kbd>
-              </button>
-              <NotificationBell />
-            </div>
+      <div className="flex flex-1 flex-col overflow-hidden">
+        {/* Barra Superior Blanca con Breadcrumbs Jerárquicos y Notificaciones */}
+        <header className="hidden h-16 items-center justify-between border-b border-slate-200 bg-white px-6 md:flex print:hidden">
+          <div className="flex items-center gap-2 text-xs">
+            <span className="font-bold text-[#0F294A]">TecNM / ITZ</span>
+            {breadcrumbs.map((bc, idx) => (
+              <React.Fragment key={bc.href}>
+                <span className="text-slate-300">/</span>
+                <Link
+                  href={bc.href}
+                  className={`transition ${
+                    idx === breadcrumbs.length - 1
+                      ? 'font-bold text-[#0F172A]'
+                      : 'font-medium text-[#475569] hover:text-[#0F294A]'
+                  }`}
+                >
+                  {bc.label}
+                </Link>
+              </React.Fragment>
+            ))}
           </div>
-          {children}
-        </div>
-      </main>
+
+          <div className="flex items-center gap-3">
+            <span className="hidden rounded border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-[#475569] lg:inline-block">
+              Periodo Escolar 2026-2
+            </span>
+
+            <button
+              type="button"
+              onClick={() => {
+                setIsSearchOpen(true);
+                loadQuickSearchIndex();
+              }}
+              className="inline-flex items-center gap-3 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-1.5 text-xs font-medium text-[#475569] transition hover:border-slate-300 hover:bg-white hover:text-[#0F172A]"
+            >
+              <Search className="h-3.5 w-3.5 text-[#1B396A]" />
+              <span>Buscar asignatura, evaluación o módulo...</span>
+              <kbd className="rounded border border-slate-200 bg-white px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-600">
+                Ctrl+K
+              </kbd>
+            </button>
+
+            <NotificationBell />
+          </div>
+        </header>
+
+        {/* Contenedor de Vistas Internas */}
+        <main className="flex-1 overflow-y-auto px-4 py-6 pb-24 sm:px-6 md:pb-10 lg:px-8">
+          <div className="mx-auto max-w-6xl">{children}</div>
+        </main>
+      </div>
 
       {/* ====================================================================
           BARRA DE NAVEGACIÓN INFERIOR EN MÓVIL (PWA Bottom Navigation)
       ==================================================================== */}
-      <nav className="fixed bottom-0 left-0 right-0 z-40 flex h-16 items-center justify-around border-t border-slate-200 bg-white/95 px-1 backdrop-blur md:hidden">
+      <nav className="fixed bottom-0 left-0 right-0 z-40 flex h-16 items-center justify-around border-t border-slate-200 bg-white px-1 md:hidden">
         {navItems.slice(0, 5).map((item) => {
           const Icon = item.icon;
           const isActive = isRouteActive(item.href, item.exact);
@@ -499,8 +578,8 @@ export default function DashboardLayout({
             <Link
               key={item.href}
               href={item.href}
-              className={`flex flex-col items-center justify-center gap-1 rounded-xl px-2.5 py-1 text-[11px] font-bold transition ${
-                isActive ? 'text-indigo-600' : 'text-slate-500'
+              className={`flex flex-col items-center justify-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-bold transition ${
+                isActive ? 'text-[#0F294A]' : 'text-slate-500'
               }`}
             >
               <Icon className="h-4 w-4" />
@@ -514,22 +593,22 @@ export default function DashboardLayout({
           MODAL DE BUSCADOR RÁPIDO (Ctrl + K)
       ==================================================================== */}
       {isSearchOpen && (
-        <div className="fixed inset-0 z-50 flex items-start justify-center bg-slate-950/60 p-4 pt-20 backdrop-blur-sm">
-          <div className="w-full max-w-lg overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
-            <div className="flex items-center gap-3 border-b border-slate-100 px-4 py-3">
-              <Search className="h-4 w-4 text-indigo-600" />
+        <div className="fixed inset-0 z-50 flex items-start justify-center bg-slate-950/50 p-4 pt-20 backdrop-blur-xs">
+          <div className="w-full max-w-lg overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl">
+            <div className="flex items-center gap-3 border-b border-slate-200 px-4 py-3">
+              <Search className="h-4 w-4 text-[#0F294A]" />
               <input
                 type="text"
                 autoFocus
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Escribe el nombre o clave de una asignatura, tarea o módulo..."
-                className="flex-1 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none"
+                placeholder="Buscar clave de asignatura (ej. SCD-1008), evaluación o módulo..."
+                className="flex-1 text-sm text-[#0F172A] placeholder:text-slate-400 focus:outline-none"
               />
               <button
                 type="button"
                 onClick={() => setIsSearchOpen(false)}
-                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -538,7 +617,7 @@ export default function DashboardLayout({
             <div className="max-h-80 divide-y divide-slate-100 overflow-y-auto p-2">
               {filteredSearchEntries.length === 0 ? (
                 <div className="py-8 text-center text-xs text-slate-500">
-                  No se encontraron resultados para &ldquo;{searchQuery}&rdquo;
+                  No se encontraron registros para &ldquo;{searchQuery}&rdquo;
                 </div>
               ) : (
                 filteredSearchEntries.slice(0, 12).map((entry) => (
@@ -550,18 +629,18 @@ export default function DashboardLayout({
                       setSearchQuery('');
                       router.push(entry.href);
                     }}
-                    className="flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-left transition hover:bg-indigo-50/70"
+                    className="flex w-full items-center justify-between rounded-lg px-3.5 py-2.5 text-left transition hover:bg-slate-50"
                   >
                     <div>
                       <div className="flex items-center gap-2">
-                        <span className="rounded bg-indigo-50 px-2 py-0.5 text-[10px] font-extrabold uppercase text-indigo-700">
+                        <span className="rounded border border-slate-200 bg-slate-100 px-2 py-0.5 text-[10px] font-bold uppercase text-[#0F294A]">
                           {entry.category}
                         </span>
-                        <span className="text-xs font-bold text-slate-900 sm:text-sm">
+                        <span className="text-xs font-bold text-[#0F172A] sm:text-sm">
                           {entry.title}
                         </span>
                       </div>
-                      <p className="mt-0.5 text-[11px] text-slate-500">
+                      <p className="mt-0.5 text-[11px] text-[#475569]">
                         {entry.subtitle}
                       </p>
                     </div>

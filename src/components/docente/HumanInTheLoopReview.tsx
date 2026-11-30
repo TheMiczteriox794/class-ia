@@ -492,78 +492,81 @@ export function HumanInTheLoopReview({
           VISTA INTERACTIVA EN PANTALLA (Oculta al imprimir con print:hidden)
       ==================================================================== */}
       <div className="space-y-5 print:hidden">
-        {/* Cabecera del Panel Human-in-the-Loop */}
-        <div className="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs font-bold uppercase tracking-wider text-indigo-600">
-                Revisión Docente (Human-in-the-Loop)
-              </span>
-              <span className="rounded-full bg-indigo-950 px-2.5 py-0.5 text-[11px] font-extrabold text-white">
-                Intento #{submission.attempt_number || 1}{' '}
-                {(submission.attempt_number || 1) > 1
-                  ? '(Segunda Oportunidad)'
-                  : '(Primera Oportunidad)'}
-              </span>
-              {allowResubmission && (
-                <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-extrabold text-emerald-800">
-                  2da Oportunidad Autorizada
+        {/* Cabecera del Dictamen Académico Oficial */}
+        <div className="overflow-hidden rounded-xl border border-slate-200 border-t-2 border-t-[#0F294A] bg-white shadow-xs">
+          <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-bold uppercase tracking-wider text-[#0F294A]">
+                  DICTAMEN ACADÉMICO OFICIAL • REVISIÓN DOCENTE (HUMAN-IN-THE-LOOP)
                 </span>
-              )}
-              {requiresOralDefense && (
-                <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-100 px-3 py-0.5 text-xs font-extrabold text-amber-900">
-                  <AlertTriangle className="h-3.5 w-3.5 text-amber-700" />
-                  Calificación condicionada a defensa oral
+                <span className="rounded border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-[11px] font-bold text-[#0F172A]">
+                  Intento #{submission.attempt_number || 1}{' '}
+                  {(submission.attempt_number || 1) > 1
+                    ? '(Segunda Oportunidad)'
+                    : '(Primera Oportunidad)'}
                 </span>
-              )}
+                {allowResubmission && (
+                  <span className="rounded border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-[#065F46]">
+                    2da Oportunidad Autorizada
+                  </span>
+                )}
+                {requiresOralDefense && (
+                  <span className="inline-flex items-center gap-1 rounded border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-xs font-bold text-[#92400E]">
+                    <AlertTriangle className="h-3.5 w-3.5 text-[#B45309]" />
+                    Calificación condicionada a defensa oral
+                  </span>
+                )}
+              </div>
+              <h1 className="mt-1.5 text-xl font-extrabold text-[#0F172A]">
+                {submission.student_name}
+              </h1>
+              <p className="text-xs text-[#475569]">
+                Correo: {submission.student_email} • Fecha de recepción:{' '}
+                {submission.submitted_at
+                  ? new Date(submission.submitted_at).toLocaleString()
+                  : 'En borrador'}{' '}
+                • Folio: <span className="font-mono">{submission.id.slice(0, 8).toUpperCase()}</span>
+              </p>
             </div>
-            <h1 className="mt-1 text-xl font-bold text-slate-900">
-              {submission.student_name}
-            </h1>
-            <p className="text-xs text-slate-500">
-              {submission.student_email} • Entregado:{' '}
-              {submission.submitted_at
-                ? new Date(submission.submitted_at).toLocaleString()
-                : 'En borrador'}
-            </p>
-          </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              disabled={isReevaluating}
-              onClick={handleRunOrRepeatAiEvaluation}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-            >
-              {isReevaluating ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <RefreshCw className="h-4 w-4" />
-              )}
-              {evaluation ? 'Re-ejecutar Pipeline IA' : 'Ejecutar Pipeline IA'}
-            </button>
-
-            {evaluation && (
-              <div
-                className={`rounded-xl border px-4 py-2 text-right ${
-                  requiresOralDefense
-                    ? 'border-amber-300 bg-amber-50'
-                    : 'border-indigo-100 bg-indigo-50'
-                }`}
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                disabled={isReevaluating}
+                onClick={handleRunOrRepeatAiEvaluation}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-[#0F172A] hover:bg-slate-50 disabled:opacity-50"
               >
-                <span
-                  className={`block text-[10px] font-bold uppercase ${
-                    requiresOralDefense ? 'text-amber-800' : 'text-indigo-600'
+                {isReevaluating ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <RefreshCw className="h-4 w-4" />
+                )}
+                {evaluation ? 'Actualizar Análisis' : 'Ejecutar Análisis'}
+              </button>
+
+              {evaluation && (
+                <div
+                  className={`rounded-lg border px-4 py-2 text-right ${
+                    requiresOralDefense
+                      ? 'border-amber-300 bg-amber-50/70'
+                      : 'border-slate-200 bg-slate-50'
                   }`}
                 >
-                  Sugerido IA: {evaluation.ai_suggested_score}/100
-                  {requiresOralDefense ? ' (Condicionada)' : ''}
-                </span>
-                <span className="text-base font-extrabold text-slate-900">
-                  Nota Docente: {calculatedFinalScore} / 100
-                </span>
-              </div>
-            )}
+                  <span
+                    className={`block text-[10px] font-bold uppercase ${
+                      requiresOralDefense ? 'text-[#92400E]' : 'text-[#475569]'
+                    }`}
+                  >
+                    Pre-evaluación Rúbrica: {evaluation.ai_suggested_score}/100
+                    {requiresOralDefense ? ' (Condicionada)' : ''}
+                  </span>
+                  <span className="text-base font-extrabold text-[#0F172A]">
+                    Dictamen Docente: {calculatedFinalScore} / 100
+                  </span>
+                </div>
+              )}
+            </div>
           </div>
         </div>
 
@@ -775,115 +778,103 @@ export function HumanInTheLoopReview({
               </div>
             ) : (
               <>
-                {/* 1. PASO A y PASO B: CENTRO DE DIAGNÓSTICO VISUAL DE INTEGRIDAD Y TELEMETRÍA */}
-                <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-4">
+                {/* 1. SECCIÓN I: INFORME TÉCNICO DE TRAZABILIDAD COGNITIVA Y AUTORÍA */}
+                <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs sm:p-6">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-4">
                     <div className="flex items-center gap-2.5">
                       {evaluation.integrity_risk === 'bajo' &&
                       !requiresOralDefense ? (
-                        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700">
-                          <ShieldCheck className="h-6 w-6" />
+                        <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50 text-[#065F46]">
+                          <ShieldCheck className="h-5 w-5" />
                         </div>
                       ) : evaluation.integrity_risk === 'medio' &&
                         !isBlindDelegationTelemetry ? (
-                        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-100 text-amber-700">
-                          <AlertTriangle className="h-6 w-6" />
+                        <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-amber-200 bg-amber-50 text-[#92400E]">
+                          <AlertTriangle className="h-5 w-5" />
                         </div>
                       ) : (
-                        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-rose-100 text-rose-700">
-                          <ShieldAlert className="h-6 w-6" />
+                        <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-rose-200 bg-rose-50 text-[#991B1B]">
+                          <ShieldAlert className="h-5 w-5" />
                         </div>
                       )}
                       <div>
-                        <span className="text-[11px] font-extrabold uppercase tracking-wider text-indigo-600">
-                          Centro de Diagnóstico Forense • TecNM / ITZ
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-[#1B396A]">
+                          SECCIÓN I • EXPEDIENTE DE TRAZABILIDAD COGNITIVA
                         </span>
-                        <h2 className="text-base font-black text-slate-900">
-                          Auditoría de Integridad Cognitiva y Telemetría
+                        <h2 className="text-base font-bold text-[#0F172A]">
+                          Informe de Construcción Progresiva y Autoría
                         </h2>
                       </div>
                     </div>
 
                     <div className="flex flex-wrap items-center gap-1.5">
                       {requiresOralDefense && (
-                        <span className="rounded-full bg-rose-600 px-3 py-1 text-xs font-extrabold uppercase text-white shadow-sm">
-                          Condicionada a Defensa Oral
+                        <span className="rounded border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-bold uppercase text-[#92400E]">
+                          Sujeto a Defensa Oral
                         </span>
                       )}
                       <span
-                        className={`rounded-full px-3.5 py-1 text-xs font-extrabold uppercase ${
+                        className={`rounded border px-3 py-1 text-xs font-bold uppercase ${
                           evaluation.integrity_risk === 'bajo'
-                            ? 'bg-emerald-100 text-emerald-800'
+                            ? 'border-emerald-200 bg-emerald-50 text-[#065F46]'
                             : evaluation.integrity_risk === 'medio'
-                            ? 'bg-amber-100 text-amber-800'
-                            : 'bg-rose-100 text-rose-800'
+                            ? 'border-amber-200 bg-amber-50 text-[#92400E]'
+                            : 'border-rose-200 bg-rose-50 text-[#991B1B]'
                         }`}
                       >
-                        Riesgo: {evaluation.integrity_risk}
+                        Observación: {evaluation.integrity_risk}
                       </span>
                     </div>
                   </div>
 
-                  {/* Medidor Visual de Índice de Autoría Cognitiva (Legible a distancia en proyector) */}
-                  <div
-                    className={`mt-4 flex flex-col justify-between gap-4 rounded-2xl border-2 p-4 sm:flex-row sm:items-center ${
-                      authorshipIndexPct >= 70 && !requiresOralDefense
-                        ? 'border-emerald-200 bg-emerald-50/50'
-                        : authorshipIndexPct >= 45
-                        ? 'border-amber-200 bg-amber-50/50'
-                        : 'border-rose-200 bg-rose-50/50'
-                    }`}
-                  >
-                    <div className="flex-1 space-y-2">
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-extrabold uppercase tracking-wider text-slate-700">
-                          Índice de Autoría y Construcción Propia
-                        </span>
-                        <span
-                          className={`text-sm font-black ${
-                            authorshipIndexPct >= 70 && !requiresOralDefense
-                              ? 'text-emerald-800'
-                              : authorshipIndexPct >= 45
-                              ? 'text-amber-800'
-                              : 'text-rose-800'
-                          }`}
-                        >
-                          {authorshipIndexPct}% Verificado
-                        </span>
+                  {/* Resumen Formal de Autoría y Dictamen Técnico */}
+                  <div className="mt-4 rounded-lg border border-slate-200 bg-slate-50 p-4">
+                    <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+                      <div className="flex-1 space-y-2">
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-bold uppercase tracking-wider text-[#0F172A]">
+                            Índice de Construcción Documentada en Plataforma
+                          </span>
+                          <span
+                            className={`text-xs font-bold ${
+                              authorshipIndexPct >= 70 && !requiresOralDefense
+                                ? 'text-[#065F46]'
+                                : authorshipIndexPct >= 45
+                                ? 'text-[#92400E]'
+                                : 'text-[#991B1B]'
+                            }`}
+                          >
+                            {authorshipIndexPct}% de Evidencia de Proceso
+                          </span>
+                        </div>
+                        <div className="h-2 w-full overflow-hidden rounded-full bg-slate-200">
+                          <div
+                            className={`h-full transition-all duration-500 ${
+                              authorshipIndexPct >= 70 && !requiresOralDefense
+                                ? 'bg-[#065F46]'
+                                : authorshipIndexPct >= 45
+                                ? 'bg-[#B45309]'
+                                : 'bg-[#991B1B]'
+                            }`}
+                            style={{ width: `${authorshipIndexPct}%` }}
+                          />
+                        </div>
+                        <p className="text-xs leading-relaxed text-[#475569]">
+                          <strong className="text-[#0F172A]">
+                            Observación Técnica del Proceso:
+                          </strong>{' '}
+                          {evaluation.integrity_justification}
+                        </p>
                       </div>
-                      <div className="h-3.5 w-full overflow-hidden rounded-full bg-white shadow-inner">
-                        <div
-                          className={`h-full rounded-full transition-all duration-500 ${
-                            authorshipIndexPct >= 70 && !requiresOralDefense
-                              ? 'bg-emerald-600'
-                              : authorshipIndexPct >= 45
-                              ? 'bg-amber-500'
-                              : 'bg-rose-600'
-                          }`}
-                          style={{ width: `${authorshipIndexPct}%` }}
-                        />
-                      </div>
-                      <p className="text-xs leading-relaxed text-slate-700">
-                        <strong>Dictamen Forense-Pedagógico:</strong>{' '}
-                        {evaluation.integrity_justification}
-                      </p>
-                    </div>
 
-                    <div
-                      className={`flex h-20 w-24 shrink-0 flex-col items-center justify-center rounded-2xl text-white shadow-md ${
-                        authorshipIndexPct >= 70 && !requiresOralDefense
-                          ? 'bg-emerald-600'
-                          : authorshipIndexPct >= 45
-                          ? 'bg-amber-600'
-                          : 'bg-rose-600'
-                      }`}
-                    >
-                      <span className="text-2xl font-black">
-                        {authorshipIndexPct}%
-                      </span>
-                      <span className="text-[10px] font-extrabold uppercase">
-                        Autoría
-                      </span>
+                      <div className="shrink-0 rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-center">
+                        <span className="block text-xl font-extrabold text-[#0F294A]">
+                          {authorshipIndexPct}%
+                        </span>
+                        <span className="text-[10px] font-bold uppercase text-[#475569]">
+                          Trazabilidad
+                        </span>
+                      </div>
                     </div>
                   </div>
 
@@ -1118,37 +1109,42 @@ export function HumanInTheLoopReview({
                   </div>
                 </div>
 
-                {/* 2. PASO C: Desglose por Criterio de Rúbrica (Editable por el Docente) */}
-                <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-                  <h2 className="text-sm font-bold text-slate-900">
-                    Evaluación por Rúbrica (Editable por Criterio)
-                  </h2>
-                  <p className="text-xs text-slate-500">
-                    Ajusta cualquier puntaje o retroalimentación; la nota ponderada total se recalcula automáticamente.
-                  </p>
+                {/* 2. SECCIÓN II: EVALUACIÓN ANALÍTICA POR CRITERIO DE RÚBRICA */}
+                <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
+                  <div className="border-b border-slate-200 pb-3">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-[#1B396A]">
+                      SECCIÓN II • EVALUACIÓN ANALÍTICA POR COMPETENCIAS
+                    </span>
+                    <h2 className="text-sm font-bold text-[#0F172A]">
+                      Desglose de Rúbrica Ponderada (Editable por el Docente Titular)
+                    </h2>
+                    <p className="text-xs text-[#475569]">
+                      Ajusta cualquier calificación o dictamen parcial; la nota ponderada se recalcula automáticamente.
+                    </p>
+                  </div>
 
                   <div className="mt-4 space-y-4">
                     {criteriaList.map((crit, idx) => (
                       <div
                         key={crit.criterion_id || idx}
-                        className="rounded-xl border border-slate-200 bg-slate-50/50 p-4"
+                        className="rounded-lg border border-slate-200 bg-slate-50/70 p-4"
                       >
                         <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
-                          <div>
-                            <span className="text-sm font-bold text-slate-900">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-sm font-bold text-[#0F172A]">
                               {crit.criterion_title}
                             </span>
-                            <span className="ml-2 rounded bg-indigo-100 px-2 py-0.5 text-xs font-bold text-indigo-800">
-                              Peso: {crit.weight_percentage}%
+                            <span className="rounded border border-slate-200 bg-white px-2 py-0.5 text-xs font-bold text-[#0F294A]">
+                              Ponderación: {crit.weight_percentage}%
                             </span>
                           </div>
 
                           <div className="flex items-center gap-2">
-                            <span className="text-xs text-slate-500">
-                              IA sugirió: {crit.score_0_to_100}/100
+                            <span className="text-xs text-[#475569]">
+                              Pre-evaluación: {crit.score_0_to_100}/100
                             </span>
-                            <label className="text-xs font-bold text-slate-700">
-                              Puntaje Docente:
+                            <label className="text-xs font-bold text-[#0F172A]">
+                              Nota Docente:
                             </label>
                             <input
                               type="number"
@@ -1161,17 +1157,17 @@ export function HumanInTheLoopReview({
                                   Number(e.target.value)
                                 )
                               }
-                              className="w-20 rounded-lg border border-indigo-300 bg-white px-2.5 py-1 text-center text-sm font-extrabold text-indigo-700 focus:border-indigo-500 focus:outline-none"
+                              className="w-20 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-center text-sm font-extrabold text-[#0F294A] focus:border-[#0F294A] focus:outline-none"
                             />
                           </div>
                         </div>
 
                         {crit.evidence_quote && (
-                          <div className="mt-2.5 flex items-start gap-2 rounded-lg border border-slate-200 bg-white p-2.5 text-xs text-slate-600">
-                            <MessageSquareQuote className="mt-0.5 h-4 w-4 shrink-0 text-indigo-500" />
+                          <div className="mt-2.5 flex items-start gap-2 rounded-lg border border-slate-200 bg-white p-2.5 text-xs text-[#475569]">
+                            <MessageSquareQuote className="mt-0.5 h-4 w-4 shrink-0 text-[#1B396A]" />
                             <div>
-                              <strong className="text-slate-800">
-                                Cita de Evidencia en la Entrega:
+                              <strong className="text-[#0F172A]">
+                                Cita Textual de Evidencia en la Entrega:
                               </strong>{' '}
                               &ldquo;{crit.evidence_quote}&rdquo;
                             </div>
@@ -1179,8 +1175,8 @@ export function HumanInTheLoopReview({
                         )}
 
                         <div className="mt-3">
-                          <label className="block text-[11px] font-bold uppercase text-slate-500">
-                            Retroalimentación para el Alumno en este Criterio
+                          <label className="block text-[11px] font-bold uppercase text-[#475569]">
+                            Dictamen y Observaciones del Criterio
                           </label>
                           <textarea
                             rows={2}
@@ -1190,7 +1186,7 @@ export function HumanInTheLoopReview({
                             onChange={(e) =>
                               handleCriterionCommentChange(idx, e.target.value)
                             }
-                            className="mt-1 w-full rounded-lg border border-slate-200 bg-white p-2.5 text-xs text-slate-800 focus:border-indigo-500 focus:outline-none"
+                            className="mt-1 w-full rounded-lg border border-slate-200 bg-white p-2.5 text-xs text-[#0F172A] focus:border-[#0F294A] focus:outline-none"
                           />
                         </div>
                       </div>
@@ -1198,53 +1194,55 @@ export function HumanInTheLoopReview({
                   </div>
                 </div>
 
-                {/* 3. PASO D: 3 Preguntas Personalizadas de Defensa Oral + Contador Vivo + Ajuste Rápido */}
-                <div className="rounded-2xl border border-indigo-200 bg-white p-5 shadow-sm">
-                  <div className="flex flex-col gap-3 border-b border-slate-100 pb-4 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="flex items-center gap-2">
-                      <HelpCircle className="h-5 w-5 text-indigo-600" />
+                {/* 3. SECCIÓN III: PROTOCOLO DE DEFENSA ORAL EN AULA (3 PREGUNTAS) */}
+                <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
+                  <div className="flex flex-col gap-3 border-b border-slate-200 pb-4 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="flex items-center gap-2.5">
+                      <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#0F294A] text-white">
+                        <HelpCircle className="h-5 w-5" />
+                      </div>
                       <div>
-                        <h2 className="text-sm font-bold text-slate-900">
-                          Generador de Defensa Oral (3 Preguntas Personalizadas)
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-[#1B396A]">
+                          SECCIÓN III • VERIFICACIÓN PRESENCIAL DE AUTORÍA
+                        </span>
+                        <h2 className="text-sm font-bold text-[#0F172A]">
+                          Cuestionario de Defensa Oral (3 Reactivos sobre la Entrega)
                         </h2>
-                        <p className="text-xs text-slate-500">
-                          Marca cada pregunta defendida en clase y aplica el ajuste directo a la calificación.
-                        </p>
                       </div>
                     </div>
 
                     {/* Contador vivo de preguntas aprobadas */}
                     <div className="flex flex-wrap items-center gap-2">
                       <span
-                        className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-extrabold ${
+                        className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-bold ${
                           defendedCount === 3
-                            ? 'bg-emerald-100 text-emerald-800'
+                            ? 'border-emerald-200 bg-emerald-50 text-[#065F46]'
                             : defendedCount >= 1
-                            ? 'bg-amber-100 text-amber-800'
-                            : 'bg-rose-100 text-rose-800'
+                            ? 'border-amber-200 bg-amber-50 text-[#92400E]'
+                            : 'border-slate-200 bg-slate-50 text-[#475569]'
                         }`}
                       >
                         <CheckCircle2 className="h-4 w-4" />
-                        Defensa Oral: {defendedCount} / {oralQuestions.length || 3}{' '}
-                        preguntas aprobadas
+                        Reactivos Acreditados: {defendedCount} /{' '}
+                        {oralQuestions.length || 3}
                       </span>
 
                       <button
                         type="button"
                         onClick={handleApplyOralDefenseAdjustment}
-                        className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-sm hover:bg-indigo-700"
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-[#0F294A] px-3.5 py-1.5 text-xs font-bold text-white transition hover:bg-[#1B396A]"
                       >
                         <Scale className="h-3.5 w-3.5" />
-                        Aplicar ajuste por defensa oral
+                        Aplicar resolución de defensa oral
                       </button>
                     </div>
                   </div>
 
                   {oralAdjustmentPoints !== 0 && (
-                    <div className="mt-3 flex items-center justify-between rounded-xl border border-indigo-200 bg-indigo-50/70 px-3.5 py-2 text-xs font-bold text-indigo-900">
+                    <div className="mt-3 flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-bold text-[#0F294A]">
                       <span>
-                        Ajuste activo por Defensa Oral ({defendedCount}/
-                        {oralQuestions.length || 3} preguntas aprobadas):{' '}
+                        Ajuste aplicado por Defensa Oral ({defendedCount}/
+                        {oralQuestions.length || 3} reactivos acreditados):{' '}
                         {oralAdjustmentPoints > 0
                           ? `+${oralAdjustmentPoints} puntos`
                           : `${oralAdjustmentPoints} puntos`}
@@ -1252,7 +1250,7 @@ export function HumanInTheLoopReview({
                       <button
                         type="button"
                         onClick={() => setOralAdjustmentPoints(0)}
-                        className="text-[11px] font-semibold text-indigo-600 underline hover:text-indigo-800"
+                        className="text-[11px] font-semibold text-[#1B396A] underline hover:text-[#0F294A]"
                       >
                         Restablecer ajuste (0 pts)
                       </button>
@@ -1268,28 +1266,26 @@ export function HumanInTheLoopReview({
                       return (
                         <div
                           key={q.question_number || idx}
-                          className={`rounded-2xl border-2 p-4 transition sm:p-5 ${
+                          className={`rounded-xl border p-4 transition sm:p-5 ${
                             isDefended
-                              ? 'border-emerald-400 bg-emerald-50/60 shadow-sm'
-                              : 'border-slate-200 bg-slate-50/70 hover:border-indigo-200'
+                              ? 'border-emerald-300 bg-emerald-50/40'
+                              : 'border-slate-200 bg-white'
                           }`}
                         >
                           <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
                             <div className="flex items-start gap-3">
                               <span
-                                className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-xs font-black text-white shadow-sm ${
-                                  isDefended
-                                    ? 'bg-emerald-600'
-                                    : 'bg-indigo-600'
+                                className={`flex h-7 w-7 shrink-0 items-center justify-center rounded font-mono text-xs font-bold text-white ${
+                                  isDefended ? 'bg-[#065F46]' : 'bg-[#0F294A]'
                                 }`}
                               >
-                                Q{q.question_number}
+                                0{q.question_number}
                               </span>
                               <div>
-                                <span className="text-[10px] font-extrabold uppercase tracking-wider text-indigo-600">
-                                  Ficha Oficial de Examen Oral #{q.question_number}
+                                <span className="text-[10px] font-bold uppercase tracking-wider text-[#475569]">
+                                  Reactivo de Verificación Oral #{q.question_number}
                                 </span>
-                                <p className="mt-0.5 text-xs font-extrabold text-slate-900 sm:text-sm">
+                                <p className="mt-0.5 text-xs font-bold text-[#0F172A] sm:text-sm">
                                   {q.question}
                                 </p>
                               </div>
@@ -1299,10 +1295,10 @@ export function HumanInTheLoopReview({
                               type="button"
                               disabled={savingDefenseIdx === idx}
                               onClick={() => handleToggleOralDefense(idx)}
-                              className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-extrabold transition ${
+                              className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-bold transition ${
                                 isDefended
-                                  ? 'bg-emerald-600 text-white shadow-md'
-                                  : 'border-2 border-slate-300 bg-white text-slate-800 hover:border-indigo-500 hover:text-indigo-700'
+                                  ? 'bg-[#065F46] text-white'
+                                  : 'border border-slate-300 bg-white text-[#0F172A] hover:border-[#0F294A]'
                               }`}
                             >
                               {savingDefenseIdx === idx ? (
@@ -1311,25 +1307,25 @@ export function HumanInTheLoopReview({
                                 <CheckCircle2 className="h-4 w-4" />
                               )}
                               {isDefended
-                                ? 'Defendida con Éxito'
-                                : 'Marcar Defendida'}
+                                ? 'Reactivo Acreditado'
+                                : 'Acreditar en Aula'}
                             </button>
                           </div>
 
                           <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                            <div className="rounded-xl border border-slate-200/80 bg-white p-3 text-xs">
-                              <span className="block text-[10px] font-extrabold uppercase text-slate-500">
-                                Fragmento de Referencia en su Entrega:
+                            <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs">
+                              <span className="block text-[10px] font-bold uppercase text-[#475569]">
+                                Evidencia Citada de la Entrega:
                               </span>
-                              <p className="mt-1 font-mono text-[11px] text-slate-700">
+                              <p className="mt-1 font-mono text-[11px] text-[#0F172A]">
                                 &ldquo;{q.reference_excerpt}&rdquo;
                               </p>
                             </div>
-                            <div className="rounded-xl border border-indigo-100 bg-indigo-50/50 p-3 text-xs">
-                              <span className="block text-[10px] font-extrabold uppercase text-indigo-700">
-                                Indicador de Dominio Esperado en Clase:
+                            <div className="rounded-lg border border-slate-200 bg-white p-3 text-xs">
+                              <span className="block text-[10px] font-bold uppercase text-[#1B396A]">
+                                Criterio de Dominio Esperado:
                               </span>
-                              <p className="mt-1 text-indigo-950">
+                              <p className="mt-1 text-[#475569]">
                                 {q.expected_mastery_answer}
                               </p>
                             </div>

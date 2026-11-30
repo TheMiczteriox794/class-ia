@@ -2,6 +2,23 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  --inst-navy-900: #0F294A;
+  --inst-navy-800: #1B396A;
+  --inst-gold-700: #B45309;
+  --inst-surface: #F8FAFC;
+  --inst-emerald: #065F46;
+  --inst-amber: #92400E;
+  --inst-crimson: #991B1B;
+}
+
+body {
+  background-color: #F8FAFC;
+  color: #0F172A;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  -webkit-font-smoothing: antialiased;
+}
+
 @media print {
   aside,
   header,
@@ -16,4 +33,3 @@
     background: #ffffff !important;
   }
 }
-

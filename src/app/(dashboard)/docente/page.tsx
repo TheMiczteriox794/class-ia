@@ -11,21 +11,24 @@ import {
   KeyRound,
   Copy,
   Check,
-  Sparkles,
   Plus,
   AlertTriangle,
   CheckCircle2,
+  Landmark,
 } from 'lucide-react';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 
 interface DashboardCourse {
   id: string;
   title: string;
+  course_code: string;
+  group_name: string;
   academic_period: string;
   invite_code: string;
   is_active: boolean;
   enrollmentsCount: number;
   assignmentsCount: number;
+  unitsCount: number;
 }
 
 interface PendingReviewItem {
@@ -47,6 +50,7 @@ export default function DocenteDashboardPage() {
 
   const [loading, setLoading] = useState(true);
   const [teacherName, setTeacherName] = useState('');
+  const [department, setDepartment] = useState('Sistemas y Computación');
   const [courses, setCourses] = useState<DashboardCourse[]>([]);
   const [totalStudents, setTotalStudents] = useState(0);
   const [pendingReviews, setPendingReviews] = useState<PendingReviewItem[]>([]);
@@ -68,12 +72,15 @@ export default function DocenteDashboardPage() {
 
     const { data: prof } = await supabase
       .from('profiles')
-      .select('full_name')
+      .select('full_name, department')
       .eq('id', user.id)
       .maybeSingle();
 
     if (prof?.full_name) {
       setTeacherName(prof.full_name);
+    }
+    if (prof?.department) {
+      setDepartment(prof.department);
     }
 
     const { data: coursesData } = await supabase
@@ -82,6 +89,8 @@ export default function DocenteDashboardPage() {
         `
         id,
         title,
+        course_code,
+        group_name,
         academic_period,
         invite_code,
         is_active,
@@ -189,11 +198,14 @@ export default function DocenteDashboardPage() {
           return {
             id: String(c.id),
             title: String(c.title),
-            academic_period: String(c.academic_period),
+            course_code: String(c.course_code || 'SCD-1008'),
+            group_name: String(c.group_name || '1SA'),
+            academic_period: String(c.academic_period || '2026-2'),
             invite_code: String(c.invite_code),
             is_active: Boolean(c.is_active),
             enrollmentsCount: enrollments.length,
             assignmentsCount: courseAssignmentsCount,
+            unitsCount: units.length || 5,
           };
         }
       );
@@ -220,18 +232,18 @@ export default function DocenteDashboardPage() {
   if (loading) {
     return (
       <div className="space-y-6">
-        <div className="h-24 animate-pulse rounded-2xl bg-slate-200/70" />
+        <div className="h-24 animate-pulse rounded-xl bg-slate-200/70" />
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {[1, 2, 3, 4].map((n) => (
             <div
               key={n}
-              className="h-28 animate-pulse rounded-2xl bg-slate-200/70"
+              className="h-28 animate-pulse rounded-xl bg-slate-200/70"
             />
           ))}
         </div>
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-          <div className="h-72 animate-pulse rounded-2xl bg-slate-200/70" />
-          <div className="h-72 animate-pulse rounded-2xl bg-slate-200/70" />
+          <div className="h-72 animate-pulse rounded-xl bg-slate-200/70" />
+          <div className="h-72 animate-pulse rounded-xl bg-slate-200/70" />
         </div>
       </div>
     );
@@ -239,127 +251,245 @@ export default function DocenteDashboardPage() {
 
   return (
     <div className="space-y-6">
-      {/* Cabecera de Bienvenida Ejecutiva (TecNM / ITZ) */}
-      <div className="flex flex-col gap-4 rounded-3xl border border-indigo-900/20 bg-gradient-to-r from-slate-950 via-indigo-950 to-indigo-900 p-6 text-white shadow-lg sm:flex-row sm:items-center sm:justify-between sm:p-7">
+      {/* Encabezado Institucional Limpio con Resumen del Periodo Académico */}
+      <div className="flex flex-col gap-4 rounded-xl border border-slate-200 bg-white p-6 shadow-xs sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-extrabold uppercase tracking-wider text-indigo-200">
-            <Sparkles className="h-3.5 w-3.5 text-indigo-300" />
-            Centro de Control Docente • TecNM / ITZ
-          </span>
-          <h1 className="mt-2 text-2xl font-black tracking-tight sm:text-3xl">
-            Bienvenido{teacherName ? `, ${teacherName}` : ''}
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#1B396A]">
+              <Landmark className="h-3.5 w-3.5" />
+              Departamento de {department}
+            </span>
+            <span className="text-slate-300">•</span>
+            <span className="rounded border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-semibold text-[#475569]">
+              Ciclo Escolar 2026-2
+            </span>
+          </div>
+          <h1 className="mt-1.5 text-2xl font-extrabold tracking-tight text-[#0F172A]">
+            Panel de Gestión Docente{teacherName ? ` — ${teacherName}` : ''}
           </h1>
-          <p className="mt-1 text-xs text-indigo-100/90 sm:text-sm">
-            Supervisa tus asignaturas activas, revisiones pendientes Human-in-the-Loop y alertas de trazabilidad cognitiva.
+          <p className="mt-1 text-xs text-[#475569] sm:text-sm">
+            Administración de asignaturas por competencias, dictámenes de evaluación pendientes y supervisión de autoría cognitiva.
           </p>
         </div>
 
         <Link
           href="/docente/cursos"
-          className="inline-flex items-center justify-center gap-2 rounded-2xl bg-indigo-500 px-5 py-3 text-xs font-extrabold text-white shadow-md transition hover:bg-indigo-400 sm:text-sm"
+          className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg bg-[#0F294A] px-5 py-2.5 text-xs font-bold text-white transition hover:bg-[#1B396A] sm:text-sm"
         >
           <Plus className="h-4 w-4" />
-          Gestionar o Crear Asignatura
+          Gestionar o Dar de Alta Asignatura
         </Link>
       </div>
 
-      {/* Tarjetas de Métricas Reales (Alto Contraste para Proyección) */}
+      {/* 4 Indicadores Clave en Tarjetas Minimalistas con Borde Superior de Acento */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-2xl border border-slate-200 border-t-4 border-t-indigo-600 bg-white p-5 shadow-sm">
+        <div className="rounded-xl border border-slate-200 border-t-2 border-t-[#1B396A] bg-white p-5 shadow-xs">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-extrabold uppercase tracking-wider text-slate-500">
-              Materias Activas
+            <span className="text-xs font-bold uppercase tracking-wider text-[#475569]">
+              Asignaturas Activas
             </span>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
-              <BookOpen className="h-5 w-5" />
-            </div>
+            <BookOpen className="h-4 w-4 text-[#1B396A]" />
           </div>
-          <p className="mt-2 text-3xl font-black text-slate-950">
+          <p className="mt-2 text-3xl font-extrabold text-[#0F172A]">
             {courses.filter((c) => c.is_active).length}
           </p>
-          <p className="mt-1 text-xs font-medium text-slate-500">
-            Con Unidades 1 a 5 estructuradas
+          <p className="mt-1 text-xs text-[#475569]">
+            Instrumentación Unidades 1 a 5
           </p>
         </div>
 
-        <div className="rounded-2xl border border-slate-200 border-t-4 border-t-emerald-600 bg-white p-5 shadow-sm">
+        <div className="rounded-xl border border-slate-200 border-t-2 border-t-[#065F46] bg-white p-5 shadow-xs">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-extrabold uppercase tracking-wider text-slate-500">
-              Alumnos Inscritos
+            <span className="text-xs font-bold uppercase tracking-wider text-[#475569]">
+              Matrícula Inscrita
             </span>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
-              <Users className="h-5 w-5" />
-            </div>
+            <Users className="h-4 w-4 text-[#065F46]" />
           </div>
-          <p className="mt-2 text-3xl font-black text-slate-950">
+          <p className="mt-2 text-3xl font-extrabold text-[#0F172A]">
             {totalStudents}
           </p>
-          <p className="mt-1 text-xs font-medium text-slate-500">
-            Padrón oficial con No. Control
+          <p className="mt-1 text-xs text-[#475569]">
+            Estudiantes en padrón oficial
           </p>
         </div>
 
-        <div className="rounded-2xl border border-slate-200 border-t-4 border-t-amber-500 bg-white p-5 shadow-sm">
+        <div className="rounded-xl border border-slate-200 border-t-2 border-t-[#B45309] bg-white p-5 shadow-xs">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-extrabold uppercase tracking-wider text-slate-500">
-              Pendientes de Revisión
+            <span className="text-xs font-bold uppercase tracking-wider text-[#475569]">
+              Por Dictaminar
             </span>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-50 text-amber-600">
-              <ClipboardCheck className="h-5 w-5" />
-            </div>
+            <ClipboardCheck className="h-4 w-4 text-[#B45309]" />
           </div>
-          <p className="mt-2 text-3xl font-black text-amber-700">
+          <p className="mt-2 text-3xl font-extrabold text-[#92400E]">
             {pendingReviews.length}
           </p>
-          <p className="mt-1 text-xs font-medium text-slate-500">
-            Entregas esperando aprobación docente
+          <p className="mt-1 text-xs text-[#475569]">
+            Entregas en revisión docente
           </p>
         </div>
 
-        <div className="rounded-2xl border border-slate-200 border-t-4 border-t-rose-600 bg-white p-5 shadow-sm">
+        <div className="rounded-xl border border-slate-200 border-t-2 border-t-[#991B1B] bg-white p-5 shadow-xs">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-extrabold uppercase tracking-wider text-slate-500">
-              Alertas de Integridad
+            <span className="text-xs font-bold uppercase tracking-wider text-[#475569]">
+              Defensa Oral Requerida
             </span>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-rose-50 text-rose-600">
-              <ShieldAlert className="h-5 w-5" />
-            </div>
+            <ShieldAlert className="h-4 w-4 text-[#991B1B]" />
           </div>
-          <p className="mt-2 text-3xl font-black text-rose-700">
+          <p className="mt-2 text-3xl font-extrabold text-[#991B1B]">
             {integrityAlerts.length}
           </p>
-          <p className="mt-1 text-xs font-medium text-slate-500">
-            Condicionadas a defensa oral
+          <p className="mt-1 text-xs text-[#475569]">
+            Entregas condicionadas en aula
           </p>
         </div>
       </div>
 
-      {/* Grilla Central: Entregas Pendientes + Alertas de Integridad Recientes */}
+      {/* Listado de Asignaturas Estilo Canvas LMS */}
+      <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-xs">
+        <div className="flex items-center justify-between border-b border-slate-100 pb-4">
+          <div>
+            <h2 className="text-base font-bold text-[#0F172A]">
+              Asignaturas Impartidas en el Periodo Actual
+            </h2>
+            <p className="text-xs text-[#475569]">
+              Selecciona una asignatura para acceder a su instrumentación por unidades, lista de asistencia, anuncios y sábana oficial.
+            </p>
+          </div>
+          <Link
+            href="/docente/cursos"
+            className="text-xs font-bold text-[#1B396A] hover:underline"
+          >
+            Ver catálogo completo &rarr;
+          </Link>
+        </div>
+
+        {courses.length === 0 ? (
+          <div className="mt-4 rounded-xl border border-dashed border-slate-300 p-8 text-center">
+            <BookOpen className="mx-auto h-9 w-9 text-slate-400" />
+            <p className="mt-2 text-sm font-bold text-[#0F172A]">
+              No hay asignaturas registradas en este periodo
+            </p>
+            <p className="mt-1 text-xs text-[#475569]">
+              Registra una asignatura para generar su clave de acceso y habilitar las Unidades 1 a 5.
+            </p>
+            <Link
+              href="/docente/cursos"
+              className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-[#0F294A] px-4 py-2 text-xs font-bold text-white hover:bg-[#1B396A]"
+            >
+              <Plus className="h-4 w-4" />
+              Registrar Primera Asignatura
+            </Link>
+          </div>
+        ) : (
+          <div className="mt-5 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            {courses.map((course) => (
+              <div
+                key={course.id}
+                className="flex flex-col justify-between overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs transition hover:border-[#1B396A]"
+              >
+                <div>
+                  {/* Franja Superior Sólida en Azul Institucional (Estilo Canvas LMS) */}
+                  <div className="bg-[#0F294A] px-5 py-3.5 text-white">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono text-xs font-bold tracking-wider text-white">
+                          {course.course_code}
+                        </span>
+                        <span className="text-slate-400">•</span>
+                        <span className="rounded bg-white/15 px-2 py-0.5 text-[11px] font-semibold text-slate-100">
+                          Gpo {course.group_name}
+                        </span>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => handleCopyCode(course.invite_code)}
+                        title="Copiar código de inscripción"
+                        className="inline-flex items-center gap-1 rounded border border-white/20 bg-white/10 px-2 py-0.5 font-mono text-[11px] font-bold text-white hover:bg-white/20"
+                      >
+                        <KeyRound className="h-3 w-3" />
+                        {course.invite_code}
+                        {copiedCode === course.invite_code ? (
+                          <Check className="h-3 w-3 text-emerald-300" />
+                        ) : (
+                          <Copy className="h-3 w-3 text-slate-300" />
+                        )}
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Cuerpo Blanco de la Tarjeta */}
+                  <div className="p-5">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-[#475569]">
+                      Periodo {course.academic_period}
+                    </span>
+                    <h3 className="mt-1 text-base font-bold text-[#0F172A]">
+                      {course.title}
+                    </h3>
+                    <p className="mt-1 text-xs text-[#475569]">
+                      Titular: {teacherName || 'Docente Titular'}
+                    </p>
+
+                    {/* Barra de Progreso / Estructura de Unidades */}
+                    <div className="mt-4">
+                      <div className="flex items-center justify-between text-[11px] font-semibold text-[#475569]">
+                        <span>Instrumentación U1–U5</span>
+                        <span>
+                          {course.enrollmentsCount} alumnos •{' '}
+                          {course.assignmentsCount} evaluaciones
+                        </span>
+                      </div>
+                      <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
+                        <div
+                          className="h-full bg-[#1B396A]"
+                          style={{ width: '100%' }}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="border-t border-slate-100 bg-slate-50/60 px-5 py-3">
+                  <Link
+                    href={`/docente/cursos/${course.id}`}
+                    className="inline-flex w-full items-center justify-between text-xs font-bold text-[#0F294A] hover:text-[#1B396A]"
+                  >
+                    <span>Ingresar al Aula Virtual</span>
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </Link>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Grilla Central: Entregas por Dictaminar + Alertas de Trazabilidad */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        {/* Columna 1: Entregas Pendientes de Revisión Humana */}
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        {/* Columna 1: Entregas Pendientes de Dictamen Docente */}
+        <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
           <div className="flex items-center justify-between border-b border-slate-100 pb-3">
             <div>
-              <h2 className="text-base font-bold text-slate-900">
-                Entregas Pendientes de Revisión Humana
+              <h2 className="text-sm font-bold uppercase tracking-wider text-[#0F172A]">
+                Entregas Pendientes de Dictamen Docente
               </h2>
-              <p className="text-xs text-slate-500">
-                Revisa la evaluación sugerida por Gemini 3.8 Flash y aprueba la nota final.
+              <p className="text-xs text-[#475569]">
+                Valida la pre-evaluación por rúbrica y autoriza la calificación definitiva.
               </p>
             </div>
-            <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-bold text-amber-800">
+            <span className="rounded border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-xs font-bold text-[#92400E]">
               {pendingReviews.length}
             </span>
           </div>
 
           {pendingReviews.length === 0 ? (
             <div className="py-10 text-center">
-              <CheckCircle2 className="mx-auto h-8 w-8 text-emerald-500" />
-              <p className="mt-2 text-sm font-bold text-slate-800">
-                ¡Todo al día! No tienes entregas pendientes por calificar.
+              <CheckCircle2 className="mx-auto h-7 w-7 text-[#065F46]" />
+              <p className="mt-2 text-sm font-bold text-[#0F172A]">
+                Sin entregas pendientes de revisión
               </p>
-              <p className="mt-1 text-xs text-slate-500">
-                Cuando tus alumnos envíen tareas, aparecerán aquí evaluadas por IA.
+              <p className="mt-1 text-xs text-[#475569]">
+                Todas las entregas recibidas han sido dictaminadas y publicadas.
               </p>
             </div>
           ) : (
@@ -370,24 +500,24 @@ export default function DocenteDashboardPage() {
                   className="flex flex-col justify-between gap-3 py-3 sm:flex-row sm:items-center"
                 >
                   <div>
-                    <p className="text-sm font-bold text-slate-900">
+                    <p className="text-sm font-bold text-[#0F172A]">
                       {item.studentName}
                     </p>
-                    <p className="text-xs text-slate-500">
+                    <p className="text-xs text-[#475569]">
                       {item.courseTitle} • <strong>{item.assignmentTitle}</strong>
                     </p>
                     {item.aiSuggestedScore !== null && (
-                      <span className="mt-1 inline-block rounded bg-indigo-50 px-2 py-0.5 text-[11px] font-bold text-indigo-700">
-                        Sugerido IA: {item.aiSuggestedScore}/100
+                      <span className="mt-1 inline-block rounded border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-semibold text-[#1B396A]">
+                        Pre-evaluación Rúbrica: {item.aiSuggestedScore}/100
                       </span>
                     )}
                   </div>
 
                   <Link
                     href={`/docente/cursos/${item.courseId}/tareas/${item.assignmentId}/revision/${item.submissionId}`}
-                    className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-bold text-white hover:bg-indigo-600"
+                    className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-[#0F294A] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#1B396A]"
                   >
-                    <span>Revisar Entrega</span>
+                    <span>Emitir Dictamen</span>
                     <ArrowRight className="h-3.5 w-3.5" />
                   </Link>
                 </div>
@@ -396,30 +526,30 @@ export default function DocenteDashboardPage() {
           )}
         </div>
 
-        {/* Columna 2: Alertas de Integridad y Similitud Vectorial */}
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        {/* Columna 2: Entregas Condicionadas a Defensa Oral */}
+        <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
           <div className="flex items-center justify-between border-b border-slate-100 pb-3">
             <div>
-              <h2 className="text-base font-bold text-slate-900">
-                Alertas Recientes de Integridad y Colusión
+              <h2 className="text-sm font-bold uppercase tracking-wider text-[#0F172A]">
+                Expedientes Condicionados a Defensa Oral
               </h2>
-              <p className="text-xs text-slate-500">
-                Detectadas cruzando telemetría del editor y embeddings en pgvector.
+              <p className="text-xs text-[#475569]">
+                Entregas con inserción masiva, archivos sin proceso o similitud entre pares.
               </p>
             </div>
-            <span className="rounded-full bg-rose-100 px-2.5 py-0.5 text-xs font-bold text-rose-800">
+            <span className="rounded border border-rose-200 bg-rose-50 px-2.5 py-0.5 text-xs font-bold text-[#991B1B]">
               {integrityAlerts.length}
             </span>
           </div>
 
           {integrityAlerts.length === 0 ? (
             <div className="py-10 text-center">
-              <CheckCircle2 className="mx-auto h-8 w-8 text-emerald-500" />
-              <p className="mt-2 text-sm font-bold text-slate-800">
-                Sin alertas críticas de integridad
+              <CheckCircle2 className="mx-auto h-7 w-7 text-[#065F46]" />
+              <p className="mt-2 text-sm font-bold text-[#0F172A]">
+                Sin expedientes observados
               </p>
-              <p className="mt-1 text-xs text-slate-500">
-                Ninguna entrega reciente presenta riesgo alto de delegación ni colusión entre pares.
+              <p className="mt-1 text-xs text-[#475569]">
+                No se registran anomalías de trazabilidad ni similitud crítica en el grupo.
               </p>
             </div>
           ) : (
@@ -431,128 +561,43 @@ export default function DocenteDashboardPage() {
                 >
                   <div>
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="text-sm font-bold text-slate-900">
+                      <span className="text-sm font-bold text-[#0F172A]">
                         {alert.studentName}
                       </span>
                       {alert.integrityRisk && (
                         <span
-                          className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold uppercase ${
+                          className={`rounded border px-2 py-0.5 text-[10px] font-bold uppercase ${
                             alert.integrityRisk === 'alto'
-                              ? 'bg-rose-100 text-rose-800'
-                              : 'bg-amber-100 text-amber-800'
+                              ? 'border-rose-200 bg-rose-50 text-[#991B1B]'
+                              : 'border-amber-200 bg-amber-50 text-[#92400E]'
                           }`}
                         >
-                          Riesgo {alert.integrityRisk}
+                          Observación: {alert.integrityRisk}
                         </span>
                       )}
                       {alert.maxSimilarityPct > 0 && (
-                        <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-700">
+                        <span className="rounded border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-semibold text-[#475569]">
                           Similitud: {alert.maxSimilarityPct}%
                         </span>
                       )}
                     </div>
-                    <p className="mt-0.5 text-xs text-slate-500">
+                    <p className="mt-0.5 text-xs text-[#475569]">
                       {alert.courseTitle} • {alert.assignmentTitle}
                     </p>
                   </div>
 
                   <Link
                     href={`/docente/cursos/${alert.courseId}/tareas/${alert.assignmentId}/revision/${alert.submissionId}`}
-                    className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-bold text-rose-700 hover:bg-rose-100"
+                    className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-bold text-[#92400E] hover:bg-amber-100"
                   >
                     <AlertTriangle className="h-3.5 w-3.5" />
-                    Auditar y Defensa Oral
+                    Ver Preguntas de Defensa
                   </Link>
                 </div>
               ))}
             </div>
           )}
         </div>
-      </div>
-
-      {/* Resumen Rápido de Materias Activas */}
-      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-        <div className="flex items-center justify-between">
-          <div>
-            <h2 className="text-base font-bold text-slate-900">
-              Mis Materias Activas
-            </h2>
-            <p className="text-xs text-slate-500">
-              Accede a las Unidades 1 a 5 o comparte el código de invitación con tus estudiantes.
-            </p>
-          </div>
-          <Link
-            href="/docente/cursos"
-            className="text-xs font-bold text-indigo-600 hover:text-indigo-700"
-          >
-            Ver todas &rarr;
-          </Link>
-        </div>
-
-        {courses.length === 0 ? (
-          <div className="mt-4 rounded-xl border border-dashed border-slate-300 p-8 text-center">
-            <BookOpen className="mx-auto h-9 w-9 text-slate-400" />
-            <p className="mt-2 text-sm font-bold text-slate-800">
-              Aún no tienes materias creadas
-            </p>
-            <p className="mt-1 text-xs text-slate-500">
-              Crea tu primera materia para generar su código de 6 caracteres y configurar sus Unidades 1 a 5.
-            </p>
-            <Link
-              href="/docente/cursos"
-              className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-700"
-            >
-              <Plus className="h-4 w-4" />
-              Crear Primera Materia
-            </Link>
-          </div>
-        ) : (
-          <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {courses.map((course) => (
-              <div
-                key={course.id}
-                className="flex flex-col justify-between rounded-xl border border-slate-200 bg-slate-50/50 p-4 transition hover:border-indigo-300 hover:bg-white"
-              >
-                <div>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="rounded bg-slate-200/70 px-2 py-0.5 text-[11px] font-bold text-slate-700">
-                      {course.academic_period}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => handleCopyCode(course.invite_code)}
-                      className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2 py-0.5 font-mono text-xs font-extrabold text-indigo-700 hover:bg-indigo-100"
-                    >
-                      <KeyRound className="h-3 w-3" />
-                      {course.invite_code}
-                      {copiedCode === course.invite_code ? (
-                        <Check className="h-3 w-3 text-emerald-600" />
-                      ) : (
-                        <Copy className="h-3 w-3" />
-                      )}
-                    </button>
-                  </div>
-
-                  <h3 className="mt-2.5 text-base font-bold text-slate-900">
-                    {course.title}
-                  </h3>
-                  <p className="mt-1 text-xs text-slate-500">
-                    {course.enrollmentsCount} alumnos • {course.assignmentsCount}{' '}
-                    tareas publicadas
-                  </p>
-                </div>
-
-                <Link
-                  href={`/docente/cursos/${course.id}`}
-                  className="mt-4 inline-flex items-center justify-between rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-bold text-white hover:bg-indigo-600"
-                >
-                  <span>Abrir Unidades 1–5</span>
-                  <ArrowRight className="h-3.5 w-3.5" />
-                </Link>
-              </div>
-            ))}
-          </div>
-        )}
       </div>
     </div>
   );

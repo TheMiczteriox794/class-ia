@@ -128,16 +128,16 @@ export default function DocenteCursosPage() {
   return (
     <div className="space-y-6">
       {/* Cabecera Institucional */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-4 rounded-xl border border-slate-200 bg-white p-6 shadow-xs sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 px-3 py-1 text-xs font-bold text-indigo-700">
+          <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#1B396A]">
             <BookOpen className="h-3.5 w-3.5" />
-            Gestión Académica Docente • Estándar TecNM / ITZ
+            Catálogo Docente de Asignaturas • TecNM / ITZ
           </span>
-          <h1 className="mt-1.5 text-2xl font-bold text-slate-900">
-            Mis Asignaturas, Grupos y Unidades
+          <h1 className="mt-1 text-2xl font-extrabold text-[#0F172A]">
+            Asignaturas, Grupos e Instrumentación (U1–U5)
           </h1>
-          <p className="text-sm text-slate-500">
+          <p className="mt-0.5 text-xs text-[#475569] sm:text-sm">
             Registra la clave oficial de asignatura, grupo y estructura automáticamente sus Unidades 1 a 5 y sábana de calificaciones.
           </p>
         </div>
@@ -145,10 +145,10 @@ export default function DocenteCursosPage() {
         <button
           type="button"
           onClick={() => setShowCreateForm((prev) => !prev)}
-          className="inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-indigo-700"
+          className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg bg-[#0F294A] px-4 py-2.5 text-xs font-bold text-white transition hover:bg-[#1B396A] sm:text-sm"
         >
           <Plus className="h-4 w-4" />
-          Nueva Asignatura
+          Dar de Alta Asignatura
         </button>
       </div>
 
@@ -288,23 +288,20 @@ export default function DocenteCursosPage() {
           {courses.map((course) => (
             <div
               key={course.id}
-              className="group flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition hover:-translate-y-0.5 hover:border-indigo-300 hover:shadow-lg"
+              className="flex flex-col justify-between overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs transition hover:border-[#1B396A]"
             >
               <div>
-                {/* Encabezado Institucional con Gradiente */}
-                <div className="bg-gradient-to-r from-slate-950 via-indigo-950 to-indigo-900 px-5 py-3.5 text-white">
+                {/* Franja Superior Sólida en Azul Institucional (#0F294A) */}
+                <div className="bg-[#0F294A] px-5 py-3.5 text-white">
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="rounded-md bg-white/15 px-2 py-0.5 font-mono text-[11px] font-extrabold text-white">
+                      <span className="font-mono text-xs font-bold tracking-wider text-white">
                         {course.course_code || 'SCD-1008'}
                       </span>
-                      <span className="inline-flex items-center gap-1 rounded-md bg-indigo-500/30 px-2 py-0.5 text-[11px] font-bold text-indigo-100">
+                      <span className="text-slate-400">•</span>
+                      <span className="inline-flex items-center gap-1 rounded bg-white/15 px-2 py-0.5 text-[11px] font-semibold text-slate-100">
                         <Users className="h-3 w-3" />
-                        Gpo: {course.group_name || '1SA'}
-                      </span>
-                      <span className="inline-flex items-center gap-1 rounded-md bg-white/10 px-2 py-0.5 text-[11px] font-semibold text-slate-200">
-                        <Calendar className="h-3 w-3" />
-                        {course.academic_period}
+                        Gpo {course.group_name || '1SA'}
                       </span>
                     </div>
 
@@ -313,34 +310,51 @@ export default function DocenteCursosPage() {
                       type="button"
                       onClick={() => handleCopyInviteCode(course.invite_code)}
                       title="Copiar código de invitación de 6 caracteres"
-                      className="inline-flex items-center gap-1 rounded-lg bg-white px-2.5 py-1 font-mono text-xs font-extrabold tracking-widest text-indigo-950 shadow-sm hover:bg-indigo-50"
+                      className="inline-flex items-center gap-1 rounded border border-white/20 bg-white/10 px-2.5 py-1 font-mono text-xs font-bold tracking-widest text-white hover:bg-white/20"
                     >
-                      <KeyRound className="h-3 w-3 text-indigo-600" />
+                      <KeyRound className="h-3 w-3 text-slate-200" />
                       {course.invite_code}
                       {copiedCode === course.invite_code ? (
-                        <Check className="h-3.5 w-3.5 text-emerald-600" />
+                        <Check className="h-3.5 w-3.5 text-emerald-300" />
                       ) : (
-                        <Copy className="h-3.5 w-3.5 text-indigo-500" />
+                        <Copy className="h-3.5 w-3.5 text-slate-200" />
                       )}
                     </button>
                   </div>
                 </div>
 
                 <div className="p-5 pb-3">
-                  <h2 className="text-lg font-extrabold text-slate-900 group-hover:text-indigo-700">
+                  <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#475569]">
+                    <Calendar className="h-3 w-3 text-[#1B396A]" />
+                    <span>Periodo {course.academic_period}</span>
+                  </div>
+                  <h2 className="mt-1 text-base font-bold text-[#0F172A]">
                     {course.title}
                   </h2>
-                  <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-slate-600">
+                  <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-[#475569]">
                     {course.description ||
-                      'Asignatura estructurada en 5 unidades con evaluación asistida por IA y sábana de calificaciones.'}
+                      'Asignatura estructurada en 5 unidades con evaluación por rúbrica y sábana oficial de calificaciones.'}
                   </p>
+
+                  <div className="mt-4">
+                    <div className="flex items-center justify-between text-[11px] font-semibold text-[#475569]">
+                      <span>Progreso Curricular</span>
+                      <span>Unidades 1 – 5 Activas</span>
+                    </div>
+                    <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
+                      <div
+                        className="h-full bg-[#1B396A]"
+                        style={{ width: '100%' }}
+                      />
+                    </div>
+                  </div>
                 </div>
               </div>
 
-              <div className="border-t border-slate-100 px-5 pb-5 pt-3.5">
+              <div className="border-t border-slate-100 bg-slate-50/60 px-5 py-3.5">
                 <Link
                   href={`/docente/cursos/${course.id}`}
-                  className="inline-flex w-full items-center justify-between rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-extrabold text-white transition hover:bg-indigo-600"
+                  className="inline-flex w-full items-center justify-between rounded-lg bg-[#0F294A] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#1B396A]"
                 >
                   <span>Unidades, Grupo, Avisos y Sábana</span>
                   <ArrowRight className="h-4 w-4" />
